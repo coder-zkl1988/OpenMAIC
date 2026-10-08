@@ -15,6 +15,7 @@ import { AgentRegistryInit } from '@/components/agent-registry-init';
 import { ModelSettingsInit } from '@/components/model-settings-init';
 import { StorageHealthNotice } from '@/components/storage-health-notice';
 import { AccessCodeGuard } from '@/components/access-code-guard';
+import { DesktopSettingsBridge } from '@/components/desktop-settings-bridge';
 import { WorkbenchShellExtensionsProvider } from '@/lib/workbench/shell-extensions';
 import { loadLocaleResource } from '@/lib/i18n/load-resource';
 import { LOCALE_COOKIE, resolveRequestLocale } from '@/lib/i18n/resolve-locale';
@@ -88,6 +89,7 @@ export default async function RootLayout({
             <I18nProvider initialLocale={locale} initialResources={resources}>
               <ModelSettingsInit />
               <AgentRegistryInit />
+              <DesktopSettingsBridge />
               {/* The workspace shell's host extension slots, empty upstream. A
                   deployment that adds rail entries, account menu items or an
                   account summary provides them here (see

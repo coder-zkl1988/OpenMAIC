@@ -158,6 +158,7 @@ export function SkillSlashMenu({
   const groups = [
     { source: 'user' as const, label: t('workspace.composer.userSkillsGroup') },
     { source: 'builtin' as const, label: t('workspace.composer.builtinSkillsGroup') },
+    { source: 'public' as const, label: t('workspace.composer.publicSkillsGroup') },
   ];
   return (
     <div

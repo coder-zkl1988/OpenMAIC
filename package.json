@@ -35,7 +35,13 @@
     "eval:orchestration:answering": "tsx --conditions=import eval/orchestration/answering-runner.ts",
     "eval:orchestration:answer-content": "tsx --conditions=import eval/orchestration/answer-content-runner.ts",
     "sync:interactive-assets": "node scripts/sync-interactive-assets.mjs",
-    "sandbox:preview": "node --env-file=.env.local scripts/sandbox-preview-gateway.mjs"
+    "sandbox:preview": "node --env-file=.env.local scripts/sandbox-preview-gateway.mjs",
+    "desktop:dev": "node scripts/desktop-dev.mjs",
+    "desktop:build": "node scripts/desktop-build.mjs",
+    "desktop:dist": "pnpm desktop:build && electron-builder",
+    "desktop:dist:mac": "pnpm desktop:build && electron-builder --mac",
+    "desktop:dist:win": "pnpm desktop:build && electron-builder --win",
+    "desktop:dist:linux": "pnpm desktop:build && electron-builder --linux"
   },
   "dependencies": {
     "@ai-sdk/amazon-bedrock": "^4.0.103",
@@ -217,7 +223,9 @@
     "tsx": "^4.21.0",
     "typescript": "^5",
     "vitest": "^4.1.8",
-    "vue-to-react": "^1.0.0"
+    "vue-to-react": "^1.0.0",
+    "electron": "^39.8.10",
+    "electron-builder": "^26.15.3"
   },
   "pnpm": {
     "ignoredBuiltDependencies": [
@@ -225,5 +233,54 @@
       "unrs-resolver"
     ]
   },
-  "packageManager": "pnpm@10.28.0+sha512.05df71d1421f21399e053fde567cea34d446fa02c76571441bfc1c7956e98e363088982d940465fd34480d4d90a0668bc12362f8aa88000a64e83d0b0e47be48"
+  "packageManager": "pnpm@10.28.0+sha512.05df71d1421f21399e053fde567cea34d446fa02c76571441bfc1c7956e98e363088982d940465fd34480d4d90a0668bc12362f8aa88000a64e83d0b0e47be48",
+  "main": "desktop/main.cjs",
+  "build": {
+    "appId": "chat.maic.openmaic",
+    "productName": "OpenMAIC",
+    "icon": "desktop/openmaic-icon.png",
+    "asar": true,
+    "directories": {
+      "app": "desktop",
+      "output": "dist"
+    },
+    "files": [
+      "**/*",
+      "!node_modules/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "dist/desktop-runtime",
+        "to": "openmaic-server"
+      },
+      {
+        "from": ".next/static",
+        "to": "openmaic-server/.next/static"
+      },
+      {
+        "from": "public",
+        "to": "openmaic-server/public"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.education",
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "linux": {
+      "category": "Education",
+      "target": [
+        "AppImage",
+        "deb"
+      ]
+    }
+  }
 }

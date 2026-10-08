@@ -367,7 +367,9 @@
     "chatPanel": {
       "expand": "إظهار لوحة المحادثة",
       "collapse": "إخفاء لوحة المحادثة"
-    }
+    },
+    "courseComplete": "اكتملت الدورة",
+    "proModeDisabledHint": "التحرير غير متاح في هذه الصفحة — افتح شريحة من الدورة للتحرير باستخدام وضع Pro."
   },
   "edit": {
     "undo": "تراجع",
@@ -512,7 +514,9 @@
       "sceneHasErrors": "تحتوي هذه الصفحة على أخطاء",
       "addPage": "إضافة صفحة",
       "nextPage": "الصفحة التالية",
-      "prevPage": "الصفحة السابقة"
+      "prevPage": "الصفحة السابقة",
+      "deleted": "تم الحذف",
+      "undo": "تراجع"
     },
     "zorder": {
       "toFront": "إحضار إلى الأمام",
@@ -693,7 +697,14 @@
       "discussionAgent": "المُبادر",
       "discussionAgentUnset": "غير محدد",
       "addAction": "إضافة إجراء",
-      "fieldState": "الحالة"
+      "fieldState": "الحالة",
+      "voiceAll": "صوّت الكل",
+      "counts": "{{speech}} سرد · {{cue}} إجراءات",
+      "panLeft": "تحريك لليسار",
+      "panRight": "تحريك لليمين",
+      "collapseAxis": "طي إلى المحور",
+      "expandTrack": "توسيع المسار",
+      "discussionTerminal": "النهاية"
     },
     "picker": {
       "title": "إدراج إجراء",
@@ -777,7 +788,8 @@
       "moveDown": "نقل لأسفل",
       "removeFromClass": "إزالة من الفصل",
       "aiClassmates": "زملاء AI · {{count}}",
-      "addRole": "إضافة دور"
+      "addRole": "إضافة دور",
+      "shortTitle": "التشكيلة"
     },
     "elementRef": {
       "remove": "移除引用 {{label}}",
@@ -788,7 +800,8 @@
     "dock": {
       "elementRefHint": "مراجع العناصر — اختر عناصر لإرسالها مع رسالتك التالية",
       "globalTools": "أدوات عامة"
-    }
+    },
+    "proMode": "احترافي"
   },
   "whiteboard": {
     "title": "السبورة التفاعلية",
@@ -1863,7 +1876,8 @@
       "applyTitle": "هل تريد استخدام الإعداد الموصى به لهذه الخطة؟",
       "applyBody": "توصي {{name}} بنماذجها الخاصة لهذه المراحل. استخدامها يستبدل ما تستخدمه كل مرحلة الآن، بما في ذلك قيم الخادم الافتراضية:",
       "applyKeep": "الإبقاء على إعدادي الحالي",
-      "applyRecommended": "استخدام الإعداد الموصى به للخطة"
+      "applyRecommended": "استخدام الإعداد الموصى به للخطة",
+      "keyStorage": "يُحفظ المفتاح مشفّرًا على الخادم ولا يُعرض مرة أخرى. عند الاتصال تُطبَّق النماذج الموصى بها في هذه الخطة على مراحل الدورة؛ وإذا كان ذلك سيستبدل ما تستخدمه مرحلة الآن (نموذجًا اخترته أو قيمة الخادم الافتراضية)، فسيُطلب منك التأكيد أولًا."
     },
     "skills": {
       "nav": "المهارات",
@@ -1890,7 +1904,10 @@
       "deleting": "جارٍ الحذف…",
       "deleteTitle": "حذف المهارة؟",
       "deleteConfirm": "سيؤدي هذا إلى إزالة المهارة من حسابك، ولا يمكن التراجع عن هذا الإجراء.",
-      "deleteFailed": "تعذّر حذف المهارة. حاول مرة أخرى."
+      "deleteFailed": "تعذّر حذف المهارة. حاول مرة أخرى.",
+      "publicSkills": "المهارات العامة المحلية",
+      "emptyPublicSkills": "لم يتم العثور على مهارات عامة محلية.",
+      "publicDetailNote": "تم اكتشاف هذه المهارة في دليل مهارات عامة محلي. وهي للقراءة فقط ولا تأتي ضمن OpenMAIC."
     },
     "ttsBrowserNativeTimelineNotice": "لا يدعم تحويل النص إلى كلام المدمج في المتصفح ميزات الصوت في الخط الزمني للمحرر (المعاينة وإعادة التوليد والتعليق الصوتي الجماعي). بدّل إلى مزود TTS مُدار لتوليد صوت كل سطر وإدارته.",
     "courseModels": {
@@ -2237,7 +2254,15 @@
     "webFetchSettings": "جلب صفحات الويب",
     "webFetchHint": "اختر طريقة قراءة صفحات الويب. تتلقى الخدمات المستضافة روابط عامة مسموحًا بها في الجلسة. تظل النتائج غير موثوقة، ولا يؤدي الفشل إلى تبديل القارئ.",
     "webFetchApiKey": "مفتاح API",
-    "webFetchSharedKeyHint": "يُستخدم هذا المفتاح أيضًا للدردشة مع هذا المزوّد. تغييره أو حذفه يؤثر في الدردشة."
+    "webFetchSharedKeyHint": "يُستخدم هذا المفتاح أيضًا للدردشة مع هذا المزوّد. تغييره أو حذفه يؤثر في الدردشة.",
+    "resetSuccess": "تمت إعادة التعيين للتكوين الافتراضي بنجاح",
+    "saveSuccess": "تم حفظ الإعدادات",
+    "saveFailed": "فشل حفظ الإعدادات، يرجى المحاولة مرة أخرى",
+    "syncToDesktop": "مزامنة سطح المكتب",
+    "syncToDesktopSuccess": "تمت مزامنة إعدادات النماذج مع تطبيق سطح المكتب",
+    "syncToDesktopFailed": "تعذرت مزامنة إعدادات النماذج مع تطبيق سطح المكتب",
+    "qwenCloneRefText": "Enter the verbatim transcript of the reference audio",
+    "providerVeo": "Veo (Google)"
   },
   "workspace": {
     "knowledgeBase": {
@@ -2408,7 +2433,8 @@
     "heroSubtitle": "Share an idea and turn it into a learning journey people can step into",
     "newSession": "New chat",
     "sections": {
-      "sessions": "Chats"
+      "sessions": "Chats",
+      "courses": "Courses"
     },
     "coursesEmpty": "No courses yet",
     "sessionsEmpty": "No chats yet",
@@ -2655,7 +2681,14 @@
         }
       },
       "editDone": "ابدأ التحرير"
-    }
+    },
+    "pagePosition": "Page {{index}} of {{total}}",
+    "exitPro": "Exit Pro",
+    "searchPlaceholder": "Filter by name",
+    "searchAria": "Search {{section}}",
+    "courseGeneratingRowHint": "متاح عند اكتمال الإنشاء",
+    "moreUtilities": "More",
+    "tabsAria": "Chats and courses"
   },
   "profile": {
     "title": "الملف الشخصي",
@@ -3399,5 +3432,39 @@
       },
       "close": "إغلاق الدليل"
     }
+  },
+  "classroomComplete": {
+    "title": "اكتملت الدورة",
+    "trailLabels": {
+      "slide": "صفحات",
+      "quiz": "اختبارات",
+      "interactive": "تفاعلات",
+      "pbl": "مشاريع"
+    },
+    "quizScoreLabel": "{{correct}} / {{total}} صحيحة",
+    "encouragement": {
+      "high": "ممتاز — أبدعت!",
+      "mid": "عمل جيد — استمر.",
+      "low": "بداية جيدة — راجع وحاول مجددًا."
+    }
+  },
+  "proMode": {
+    "attach": "إرفاق مواد",
+    "mentionCourse": "引用课堂",
+    "loadSkill": "加载 skill",
+    "skillMenuTitle": "选择课程设计技能",
+    "skillsLoading": "正在加载 skill…",
+    "noSkillsAvailable": "暂无可用 skill",
+    "userSkillsGroup": "我的 Skill",
+    "builtinSkillsGroup": "内置 Skill",
+    "publicSkillsGroup": "المهارات العامة المحلية",
+    "skillsLoadFailed": "Skill 加载失败，点击重试",
+    "retrySkills": "重试",
+    "noSkillMatch": "没有匹配“{{query}}”的 Skill",
+    "badgeAria": "وضع Pro",
+    "badgeEnter": "وضع Pro",
+    "badgeExit": "العودة إلى الوضع العادي",
+    "launchPlaceholder": "صِف تجربة التعلم التي تريد إنشاءها",
+    "launchSend": "بدء الإنشاء"
   }
 }

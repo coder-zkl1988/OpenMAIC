@@ -367,7 +367,9 @@
     "chatPanel": {
       "expand": "会話パネルを表示",
       "collapse": "会話パネルを隠す"
-    }
+    },
+    "courseComplete": "コース完了",
+    "proModeDisabledHint": "このページでは編集できません。コースのスライドを開くと Pro モードで編集できます。"
   },
   "edit": {
     "undo": "元に戻す",
@@ -512,7 +514,9 @@
       "sceneHasErrors": "このページにはエラーがあります",
       "addPage": "ページを追加",
       "nextPage": "次のページ",
-      "prevPage": "前のページ"
+      "prevPage": "前のページ",
+      "deleted": "削除しました",
+      "undo": "元に戻す"
     },
     "zorder": {
       "toFront": "最前面へ移動",
@@ -693,7 +697,14 @@
       "discussionAgent": "開始者",
       "discussionAgentUnset": "指定なし",
       "addAction": "アクションを追加",
-      "fieldState": "状態"
+      "fieldState": "状態",
+      "voiceAll": "全音声生成",
+      "counts": "{{speech}} ナレーション · {{cue}} アクション",
+      "panLeft": "左にスクロール",
+      "panRight": "右にスクロール",
+      "collapseAxis": "軸に折りたたむ",
+      "expandTrack": "トラックを展開",
+      "discussionTerminal": "末尾"
     },
     "picker": {
       "title": "アクションを挿入",
@@ -777,7 +788,8 @@
       "moveDown": "下へ移動",
       "removeFromClass": "クラスから削除",
       "aiClassmates": "AIクラスメイト · {{count}}",
-      "addRole": "役割を追加"
+      "addRole": "役割を追加",
+      "shortTitle": "編成"
     },
     "elementRef": {
       "remove": "移除引用 {{label}}",
@@ -788,7 +800,8 @@
     "dock": {
       "elementRefHint": "要素参照 — 次のメッセージと一緒に送る要素を選ぶ",
       "globalTools": "全体ツール"
-    }
+    },
+    "proMode": "プロモード"
   },
   "whiteboard": {
     "title": "インタラクティブホワイトボード",
@@ -1863,7 +1876,8 @@
       "applyTitle": "このプランの推奨構成を使いますか？",
       "applyBody": "{{name}} は次の工程に独自のモデルを推奨しています。使うと、サーバー既定を含め、各工程が現在使っているモデルが置き換わります：",
       "applyKeep": "現在の構成を維持",
-      "applyRecommended": "プランの推奨構成を使う"
+      "applyRecommended": "プランの推奨構成を使う",
+      "keyStorage": "キーはサーバーに暗号化して保存され、再表示されません。接続すると、このプランの推奨モデルがコース工程に適用されます。工程が現在使っているモデル（選択したモデルやサーバー既定）を置き換える場合は、事前に確認します。"
     },
     "skills": {
       "nav": "スキル",
@@ -1890,7 +1904,10 @@
       "deleting": "削除中…",
       "deleteTitle": "スキルを削除しますか？",
       "deleteConfirm": "このスキルをアカウントから削除します。この操作は元に戻せません。",
-      "deleteFailed": "スキルを削除できませんでした。もう一度お試しください。"
+      "deleteFailed": "スキルを削除できませんでした。もう一度お試しください。",
+      "publicSkills": "ローカル公開スキル",
+      "emptyPublicSkills": "ローカル公開スキルは見つかりませんでした。",
+      "publicDetailNote": "このスキルはローカル公開スキルディレクトリから検出されました。読み取り専用で、OpenMAICには同梱されません。"
     },
     "ttsBrowserNativeTimelineNotice": "ブラウザ内蔵 TTS はエディターのタイムライン音声機能（試聴・再生成・一括音声生成）に対応していません。マネージド TTS プロバイダーに切り替えると、行ごとの音声を生成・管理できます。",
     "courseModels": {
@@ -2237,7 +2254,15 @@
     "webFetchSettings": "Webページ取得",
     "webFetchHint": "Webページの読み取り方法を選択します。ホスト型サービスには、セッションで許可された公開URLのみが送信されます。結果は信頼できないデータとして扱い、失敗しても別のサービスには切り替えません。",
     "webFetchApiKey": "APIキー",
-    "webFetchSharedKeyHint": "このキーは同じプロバイダーとのチャットにも使用されます。変更や削除はチャットにも影響します。"
+    "webFetchSharedKeyHint": "このキーは同じプロバイダーとのチャットにも使用されます。変更や削除はチャットにも影響します。",
+    "resetSuccess": "デフォルト設定に正常にリセットされました",
+    "saveSuccess": "設定を保存しました",
+    "saveFailed": "設定の保存に失敗しました。もう一度お試しください",
+    "syncToDesktop": "デスクトップに同期",
+    "syncToDesktopSuccess": "モデル設定をデスクトップアプリに同期しました",
+    "syncToDesktopFailed": "モデル設定をデスクトップアプリに同期できませんでした",
+    "qwenCloneRefText": "Enter the verbatim transcript of the reference audio",
+    "providerVeo": "Veo（Google）"
   },
   "workspace": {
     "knowledgeBase": {
@@ -2408,7 +2433,8 @@
     "heroSubtitle": "Share an idea and turn it into a learning journey people can step into",
     "newSession": "New chat",
     "sections": {
-      "sessions": "Chats"
+      "sessions": "Chats",
+      "courses": "Courses"
     },
     "coursesEmpty": "No courses yet",
     "sessionsEmpty": "No chats yet",
@@ -2655,7 +2681,14 @@
         }
       },
       "editDone": "編集を始める"
-    }
+    },
+    "pagePosition": "Page {{index}} of {{total}}",
+    "exitPro": "Exit Pro",
+    "searchPlaceholder": "Filter by name",
+    "searchAria": "Search {{section}}",
+    "courseGeneratingRowHint": "生成完了後に開けます",
+    "moreUtilities": "More",
+    "tabsAria": "Chats and courses"
   },
   "profile": {
     "title": "プロフィール",
@@ -3399,5 +3432,39 @@
       },
       "close": "ガイドを閉じる"
     }
+  },
+  "classroomComplete": {
+    "title": "コース完了",
+    "trailLabels": {
+      "slide": "ページ",
+      "quiz": "クイズ",
+      "interactive": "インタラクティブ",
+      "pbl": "プロジェクト"
+    },
+    "quizScoreLabel": "{{correct}} / {{total}} 正解",
+    "encouragement": {
+      "high": "素晴らしい！完璧です。",
+      "mid": "いい感じ、その調子。",
+      "low": "始まりはこれから。復習しましょう。"
+    }
+  },
+  "proMode": {
+    "attach": "教材を添付",
+    "mentionCourse": "引用课堂",
+    "loadSkill": "加载 skill",
+    "skillMenuTitle": "选择课程设计技能",
+    "skillsLoading": "正在加载 skill…",
+    "noSkillsAvailable": "暂无可用 skill",
+    "userSkillsGroup": "我的 Skill",
+    "builtinSkillsGroup": "内置 Skill",
+    "publicSkillsGroup": "ローカル公開スキル",
+    "skillsLoadFailed": "Skill 加载失败，点击重试",
+    "retrySkills": "重试",
+    "noSkillMatch": "没有匹配“{{query}}”的 Skill",
+    "badgeAria": "Pro モード",
+    "badgeEnter": "Pro モード",
+    "badgeExit": "通常モードに戻る",
+    "launchPlaceholder": "作りたい学習体験を描いてください",
+    "launchSend": "構築を開始"
   }
 }

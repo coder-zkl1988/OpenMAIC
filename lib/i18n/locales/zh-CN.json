@@ -367,7 +367,9 @@
     "chatPanel": {
       "expand": "展开会话区",
       "collapse": "收起会话区"
-    }
+    },
+    "courseComplete": "课程完成",
+    "proModeDisabledHint": "本页不支持编辑——打开任意课程页即可使用 Pro 模式编辑。"
   },
   "edit": {
     "undo": "撤销",
@@ -512,7 +514,9 @@
       "sceneHasErrors": "本页存在错误",
       "addPage": "新增页面",
       "nextPage": "下一页",
-      "prevPage": "上一页"
+      "prevPage": "上一页",
+      "deleted": "已删除",
+      "undo": "撤销"
     },
     "zorder": {
       "toFront": "置于顶层",
@@ -693,7 +697,14 @@
       "discussionAgent": "发起人",
       "discussionAgentUnset": "不指定",
       "addAction": "添加动作",
-      "fieldState": "状态"
+      "fieldState": "状态",
+      "voiceAll": "全部配音",
+      "counts": "{{speech}} 讲解 · {{cue}} 动作",
+      "panLeft": "左移视口",
+      "panRight": "右移视口",
+      "collapseAxis": "收起为轴线",
+      "expandTrack": "展开轨道",
+      "discussionTerminal": "末尾"
     },
     "picker": {
       "title": "插入动作",
@@ -777,7 +788,8 @@
       "moveDown": "下移",
       "removeFromClass": "移出课堂",
       "aiClassmates": "AI 同学 · {{count}}",
-      "addRole": "添加角色"
+      "addRole": "添加角色",
+      "shortTitle": "阵容"
     },
     "elementRef": {
       "remove": "移除引用 {{label}}",
@@ -788,7 +800,8 @@
     "dock": {
       "elementRefHint": "元素引用 —— 选中元素随下一条消息发给 Agent",
       "globalTools": "全局工具"
-    }
+    },
+    "proMode": "专业模式"
   },
   "whiteboard": {
     "title": "互动白板",
@@ -1863,7 +1876,8 @@
       "applyTitle": "使用该套餐的推荐配置？",
       "applyBody": "{{name}} 为以下环节推荐了自己的模型。使用它们会替换这些环节当前所用的模型，包括服务端默认值：",
       "applyKeep": "保留当前配置",
-      "applyRecommended": "使用套餐推荐配置"
+      "applyRecommended": "使用套餐推荐配置",
+      "keyStorage": "密钥加密保存在服务器上，之后不再显示。连接后会将该套餐推荐的模型应用到课程环节；如果会替换环节当前所用的模型（你选的模型或服务端默认值），会先征求你的确认。"
     },
     "skills": {
       "nav": "技能",
@@ -1890,7 +1904,10 @@
       "deleting": "正在删除…",
       "deleteTitle": "删除技能？",
       "deleteConfirm": "这会从你的账号中移除该技能，且无法撤销。",
-      "deleteFailed": "技能删除失败，请重试。"
+      "deleteFailed": "技能删除失败，请重试。",
+      "publicSkills": "本机公共技能",
+      "emptyPublicSkills": "未发现本机公共技能。",
+      "publicDetailNote": "该技能来自本机公共 skill 目录，只读使用，不随 OpenMAIC 打包。"
     },
     "ttsBrowserNativeTimelineNotice": "浏览器内置 TTS 不支持编辑器时间轴的音频功能（试听、重新生成、全部配音）。切换到托管 TTS 提供方即可逐句生成和管理音频。",
     "courseModels": {
@@ -2237,7 +2254,15 @@
     "webFetchSettings": "网页抓取",
     "webFetchHint": "选择网页读取方式。托管服务只会收到会话中已获准的公开网址。结果仍是不可信数据，失败时不会切换读取服务。",
     "webFetchApiKey": "API 密钥",
-    "webFetchSharedKeyHint": "此密钥也用于与同一服务商进行对话。修改或移除密钥也会影响对话。"
+    "webFetchSharedKeyHint": "此密钥也用于与同一服务商进行对话。修改或移除密钥也会影响对话。",
+    "resetSuccess": "已成功重置为默认配置",
+    "saveSuccess": "配置已保存",
+    "saveFailed": "保存失败，请重试",
+    "syncToDesktop": "同步到桌面端",
+    "syncToDesktopSuccess": "模型配置已同步到桌面端",
+    "syncToDesktopFailed": "模型配置同步到桌面端失败",
+    "qwenCloneRefText": "请输入与参考音频完全一致的逐字文本",
+    "providerVeo": "Veo（Google）"
   },
   "workspace": {
     "knowledgeBase": {
@@ -2408,7 +2433,8 @@
     "heroSubtitle": "说出你的想法，把它变成一段可以亲历的学习旅程",
     "newSession": "新建对话",
     "sections": {
-      "sessions": "对话"
+      "sessions": "对话",
+      "courses": "课程"
     },
     "coursesEmpty": "还没有课程",
     "sessionsEmpty": "还没有对话",
@@ -2655,7 +2681,14 @@
         }
       },
       "editDone": "开始编辑"
-    }
+    },
+    "pagePosition": "第 {{index}} / {{total}} 页",
+    "exitPro": "退出 Pro",
+    "searchPlaceholder": "按名称筛选",
+    "searchAria": "在{{section}}中搜索",
+    "courseGeneratingRowHint": "生成完成后可打开",
+    "moreUtilities": "更多",
+    "tabsAria": "对话与课程"
   },
   "profile": {
     "title": "个人资料",
@@ -3399,5 +3432,39 @@
       },
       "close": "关闭指引"
     }
+  },
+  "classroomComplete": {
+    "title": "课程完成",
+    "trailLabels": {
+      "slide": "页",
+      "quiz": "小测",
+      "interactive": "互动",
+      "pbl": "项目"
+    },
+    "quizScoreLabel": "答对 {{correct}} / {{total}}",
+    "encouragement": {
+      "high": "太棒了，完美发挥！",
+      "mid": "表现不错，继续加油！",
+      "low": "万事开头难，回去再练练吧。"
+    }
+  },
+  "proMode": {
+    "attach": "添加材料",
+    "mentionCourse": "引用课堂",
+    "loadSkill": "加载 skill",
+    "skillMenuTitle": "选择课程设计技能",
+    "skillsLoading": "正在加载 skill…",
+    "noSkillsAvailable": "暂无可用 skill",
+    "userSkillsGroup": "我的 Skill",
+    "builtinSkillsGroup": "内置 Skill",
+    "publicSkillsGroup": "本机公共 Skill",
+    "skillsLoadFailed": "Skill 加载失败，点击重试",
+    "retrySkills": "重试",
+    "noSkillMatch": "没有匹配“{{query}}”的 Skill",
+    "badgeAria": "专业模式",
+    "badgeEnter": "专业模式",
+    "badgeExit": "返回普通模式",
+    "launchPlaceholder": "描述你想创造的学习体验",
+    "launchSend": "开始构建"
   }
 }

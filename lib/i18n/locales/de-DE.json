@@ -367,7 +367,9 @@
     "chatPanel": {
       "expand": "Gesprächsbereich einblenden",
       "collapse": "Gesprächsbereich ausblenden"
-    }
+    },
+    "courseComplete": "Kurs abgeschlossen",
+    "proModeDisabledHint": "Diese Seite kann nicht bearbeitet werden — öffne eine Kursfolie, um sie im Pro-Modus zu bearbeiten."
   },
   "edit": {
     "undo": "Rückgängig",
@@ -512,7 +514,9 @@
       "sceneHasErrors": "Diese Seite enthält Fehler",
       "addPage": "Seite hinzufügen",
       "nextPage": "Next page",
-      "prevPage": "Previous page"
+      "prevPage": "Previous page",
+      "deleted": "Gelöscht",
+      "undo": "Rückgängig"
     },
     "zorder": {
       "toFront": "In den Vordergrund",
@@ -693,7 +697,14 @@
       "discussionAgent": "Startrolle",
       "discussionAgentUnset": "Nicht festgelegt",
       "addAction": "Aktion hinzufügen",
-      "fieldState": "Status"
+      "fieldState": "Status",
+      "voiceAll": "Alles vertonen",
+      "counts": "Sprechertexte: {{speech}} · Aktionen: {{cue}}",
+      "panLeft": "Nach links verschieben",
+      "panRight": "Nach rechts verschieben",
+      "collapseAxis": "Auf Achse einklappen",
+      "expandTrack": "Spur ausklappen",
+      "discussionTerminal": "ENDE"
     },
     "picker": {
       "title": "Aktion einfügen",
@@ -777,7 +788,8 @@
       "moveDown": "Nach unten",
       "removeFromClass": "Aus dem Kurs entfernen",
       "aiClassmates": "KI-Mitlernende · {{count}}",
-      "addRole": "Rolle hinzufügen"
+      "addRole": "Rolle hinzufügen",
+      "shortTitle": "Roster"
     },
     "elementRef": {
       "remove": "移除引用 {{label}}",
@@ -788,7 +800,8 @@
     "dock": {
       "elementRefHint": "Elementverweise – Elemente für die nächste Nachricht auswählen",
       "globalTools": "Globale Werkzeuge"
-    }
+    },
+    "proMode": "Pro"
   },
   "whiteboard": {
     "title": "Interaktives Whiteboard",
@@ -1863,7 +1876,8 @@
       "applyTitle": "Empfohlene Einrichtung dieses Plans verwenden?",
       "applyBody": "{{name}} empfiehlt eigene Modelle für diese Schritte. Damit wird ersetzt, was jeder Schritt jetzt verwendet, Serverstandards eingeschlossen:",
       "applyKeep": "Aktuelle Einrichtung behalten",
-      "applyRecommended": "Empfehlung des Plans verwenden"
+      "applyRecommended": "Empfehlung des Plans verwenden",
+      "keyStorage": "Der Schlüssel wird verschlüsselt auf dem Server gespeichert und nicht wieder angezeigt. Beim Verbinden werden die empfohlenen Modelle dieses Plans auf die Kursschritte angewendet; würde dabei ersetzt, was ein Schritt jetzt verwendet (ein von dir gewähltes Modell oder der Serverstandard), wirst du vorher gefragt."
     },
     "skills": {
       "nav": "Skills",
@@ -1890,7 +1904,10 @@
       "deleting": "Wird gelöscht…",
       "deleteTitle": "Skill löschen?",
       "deleteConfirm": "Dadurch wird der Skill aus deinem Konto entfernt. Diese Aktion kann nicht rückgängig gemacht werden.",
-      "deleteFailed": "Der Skill konnte nicht gelöscht werden. Versuche es erneut."
+      "deleteFailed": "Der Skill konnte nicht gelöscht werden. Versuche es erneut.",
+      "publicSkills": "Lokale öffentliche Skills",
+      "emptyPublicSkills": "Keine lokalen öffentlichen Skills gefunden.",
+      "publicDetailNote": "Dieses Skill wurde in einem lokalen öffentlichen Skill-Verzeichnis gefunden. Es ist schreibgeschützt und nicht in OpenMAIC enthalten."
     },
     "ttsBrowserNativeTimelineNotice": "Browserintegrierte TTS unterstützt die Audiofunktionen der Editor-Zeitleiste nicht (Vorschau, erneute Generierung und Sammelvertonung). Wechsle zu einem verwalteten TTS-Anbieter, um Audio für einzelne Zeilen zu generieren und zu verwalten.",
     "courseModels": {
@@ -2237,7 +2254,15 @@
     "webFetchSettings": "Webseiten abrufen",
     "webFetchHint": "Wählen Sie, wie Webseiten gelesen werden. Gehostete Dienste erhalten nur öffentliche URLs, die in der Sitzung zugelassen sind. Ergebnisse bleiben nicht vertrauenswürdig; bei Fehlern wird der Dienst nicht gewechselt.",
     "webFetchApiKey": "API-Schlüssel",
-    "webFetchSharedKeyHint": "Dieser Schlüssel wird auch für den Chat mit diesem Anbieter verwendet. Änderungen oder das Entfernen wirken sich auf den Chat aus."
+    "webFetchSharedKeyHint": "Dieser Schlüssel wird auch für den Chat mit diesem Anbieter verwendet. Änderungen oder das Entfernen wirken sich auf den Chat aus.",
+    "resetSuccess": "Standardkonfiguration erfolgreich wiederhergestellt",
+    "saveSuccess": "Einstellungen gespeichert",
+    "saveFailed": "Einstellungen konnten nicht gespeichert werden. Versuche es erneut.",
+    "syncToDesktop": "Mit Desktop synchronisieren",
+    "syncToDesktopSuccess": "Modelleinstellungen mit der Desktop-App synchronisiert",
+    "syncToDesktopFailed": "Modelleinstellungen konnten nicht mit der Desktop-App synchronisiert werden",
+    "qwenCloneRefText": "Enter the verbatim transcript of the reference audio",
+    "providerVeo": "Veo (Google)"
   },
   "workspace": {
     "knowledgeBase": {
@@ -2408,7 +2433,8 @@
     "heroSubtitle": "Share an idea and turn it into a learning journey people can step into",
     "newSession": "New chat",
     "sections": {
-      "sessions": "Chats"
+      "sessions": "Chats",
+      "courses": "Courses"
     },
     "coursesEmpty": "No courses yet",
     "sessionsEmpty": "No chats yet",
@@ -2655,7 +2681,14 @@
         }
       },
       "editDone": "Bearbeiten"
-    }
+    },
+    "pagePosition": "Page {{index}} of {{total}}",
+    "exitPro": "Exit Pro",
+    "searchPlaceholder": "Filter by name",
+    "searchAria": "Search {{section}}",
+    "courseGeneratingRowHint": "Verfügbar, sobald die Generierung abgeschlossen ist",
+    "moreUtilities": "More",
+    "tabsAria": "Chats and courses"
   },
   "profile": {
     "title": "Profil",
@@ -3399,5 +3432,39 @@
       },
       "close": "Anleitung schließen"
     }
+  },
+  "classroomComplete": {
+    "title": "Kurs abgeschlossen",
+    "trailLabels": {
+      "slide": "Folien",
+      "quiz": "Quiz",
+      "interactive": "interaktive Inhalte",
+      "pbl": "Projekte"
+    },
+    "quizScoreLabel": "{{correct}} / {{total}} richtig",
+    "encouragement": {
+      "high": "Hervorragend — das sitzt.",
+      "mid": "Starke Leistung — weiter so.",
+      "low": "Ein guter Anfang — wiederhole den Stoff und versuche es erneut."
+    }
+  },
+  "proMode": {
+    "attach": "Attach material",
+    "mentionCourse": "引用课堂",
+    "loadSkill": "加载 skill",
+    "skillMenuTitle": "选择课程设计技能",
+    "skillsLoading": "正在加载 skill…",
+    "noSkillsAvailable": "暂无可用 skill",
+    "userSkillsGroup": "我的 Skill",
+    "builtinSkillsGroup": "内置 Skill",
+    "publicSkillsGroup": "Lokale öffentliche Skills",
+    "skillsLoadFailed": "Skill 加载失败，点击重试",
+    "retrySkills": "重试",
+    "noSkillMatch": "没有匹配“{{query}}”的 Skill",
+    "badgeAria": "Pro mode",
+    "badgeEnter": "Pro mode",
+    "badgeExit": "Back to classic",
+    "launchPlaceholder": "Describe the learning experience you want to create",
+    "launchSend": "Start build"
   }
 }

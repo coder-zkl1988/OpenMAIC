@@ -367,7 +367,9 @@
     "chatPanel": {
       "expand": "Показать панель беседы",
       "collapse": "Скрыть панель беседы"
-    }
+    },
+    "courseComplete": "Курс завершён",
+    "proModeDisabledHint": "Редактирование недоступно на этой странице — откройте слайд курса, чтобы редактировать в Pro-режиме."
   },
   "edit": {
     "undo": "Отменить",
@@ -512,7 +514,9 @@
       "sceneHasErrors": "На этой странице есть ошибки",
       "addPage": "Добавить страницу",
       "nextPage": "Следующая страница",
-      "prevPage": "Предыдущая страница"
+      "prevPage": "Предыдущая страница",
+      "deleted": "Удалено",
+      "undo": "Отменить"
     },
     "zorder": {
       "toFront": "На передний план",
@@ -693,7 +697,14 @@
       "discussionAgent": "Инициатор",
       "discussionAgentUnset": "Не указан",
       "addAction": "Добавить действие",
-      "fieldState": "Состояние"
+      "fieldState": "Состояние",
+      "voiceAll": "Озвучить всё",
+      "counts": "{{speech}} реплик · {{cue}} действий",
+      "panLeft": "Прокрутить влево",
+      "panRight": "Прокрутить вправо",
+      "collapseAxis": "Свернуть до оси",
+      "expandTrack": "Развернуть дорожку",
+      "discussionTerminal": "КОНЕЦ"
     },
     "picker": {
       "title": "Вставить действие",
@@ -777,7 +788,8 @@
       "moveDown": "Переместить вниз",
       "removeFromClass": "Удалить из класса",
       "aiClassmates": "AI-одноклассники · {{count}}",
-      "addRole": "Добавить роль"
+      "addRole": "Добавить роль",
+      "shortTitle": "Состав"
     },
     "elementRef": {
       "remove": "移除引用 {{label}}",
@@ -788,7 +800,8 @@
     "dock": {
       "elementRefHint": "Ссылки на элементы — выберите элементы для следующего сообщения",
       "globalTools": "Общие инструменты"
-    }
+    },
+    "proMode": "Pro"
   },
   "whiteboard": {
     "title": "Интерактивная доска",
@@ -1863,7 +1876,8 @@
       "applyTitle": "Использовать рекомендуемую настройку тарифа?",
       "applyBody": "{{name}} рекомендует свои модели для этих этапов. Их использование заменит то, что каждый этап использует сейчас, включая значения сервера по умолчанию:",
       "applyKeep": "Оставить мою настройку",
-      "applyRecommended": "Использовать рекомендуемую настройку"
+      "applyRecommended": "Использовать рекомендуемую настройку",
+      "keyStorage": "Ключ хранится на сервере в зашифрованном виде и больше не показывается. При подключении к этапам курса применяются рекомендуемые модели тарифа; если при этом заменится то, что этап использует сейчас (выбранная вами модель или значение сервера по умолчанию), сначала будет запрошено подтверждение."
     },
     "skills": {
       "nav": "Навыки",
@@ -1890,7 +1904,10 @@
       "deleting": "Удаление…",
       "deleteTitle": "Удалить навык?",
       "deleteConfirm": "Навык будет удалён из вашей учётной записи. Это действие нельзя отменить.",
-      "deleteFailed": "Не удалось удалить навык. Повторите попытку."
+      "deleteFailed": "Не удалось удалить навык. Повторите попытку.",
+      "publicSkills": "Локальные общедоступные Skills",
+      "emptyPublicSkills": "Локальные общедоступные Skills не найдены.",
+      "publicDetailNote": "Этот Skill найден в локальном каталоге общедоступных Skills. Он доступен только для чтения и не входит в OpenMAIC."
     },
     "ttsBrowserNativeTimelineNotice": "Встроенный в браузер TTS не поддерживает функции аудио на таймлайне редактора (прослушивание, повторная генерация и массовая озвучка). Переключитесь на управляемый TTS-провайдер, чтобы генерировать и управлять аудио для каждой строки.",
     "courseModels": {
@@ -2237,7 +2254,15 @@
     "webFetchSettings": "Загрузка веб-страниц",
     "webFetchHint": "Выберите способ чтения веб-страниц. Размещённым сервисам передаются только публичные URL, разрешённые в сеансе. Результаты остаются недоверенными данными; при ошибке сервис не меняется.",
     "webFetchApiKey": "Ключ API",
-    "webFetchSharedKeyHint": "Этот ключ также используется для чата с этим провайдером. Его изменение или удаление влияет на чат."
+    "webFetchSharedKeyHint": "Этот ключ также используется для чата с этим провайдером. Его изменение или удаление влияет на чат.",
+    "resetSuccess": "Настройки по умолчанию восстановлены",
+    "saveSuccess": "Настройки сохранены",
+    "saveFailed": "Не удалось сохранить настройки, попробуйте снова",
+    "syncToDesktop": "Синхронизировать с приложением",
+    "syncToDesktopSuccess": "Настройки моделей синхронизированы с настольным приложением",
+    "syncToDesktopFailed": "Не удалось синхронизировать настройки моделей с настольным приложением",
+    "qwenCloneRefText": "Enter the verbatim transcript of the reference audio",
+    "providerVeo": "Veo (Google)"
   },
   "workspace": {
     "knowledgeBase": {
@@ -2408,7 +2433,8 @@
     "heroSubtitle": "Share an idea and turn it into a learning journey people can step into",
     "newSession": "New chat",
     "sections": {
-      "sessions": "Chats"
+      "sessions": "Chats",
+      "courses": "Courses"
     },
     "coursesEmpty": "No courses yet",
     "sessionsEmpty": "No chats yet",
@@ -2655,7 +2681,14 @@
         }
       },
       "editDone": "Начать правку"
-    }
+    },
+    "pagePosition": "Page {{index}} of {{total}}",
+    "exitPro": "Exit Pro",
+    "searchPlaceholder": "Filter by name",
+    "searchAria": "Search {{section}}",
+    "courseGeneratingRowHint": "Доступно после завершения создания",
+    "moreUtilities": "More",
+    "tabsAria": "Chats and courses"
   },
   "profile": {
     "title": "Профиль",
@@ -3399,5 +3432,39 @@
       },
       "close": "Закрыть руководство"
     }
+  },
+  "classroomComplete": {
+    "title": "Курс завершён",
+    "trailLabels": {
+      "slide": "страниц",
+      "quiz": "тестов",
+      "interactive": "интерактивов",
+      "pbl": "проектов"
+    },
+    "quizScoreLabel": "Верно {{correct}} из {{total}}",
+    "encouragement": {
+      "high": "Отлично — вы справились!",
+      "mid": "Хорошая работа — продолжайте.",
+      "low": "Неплохое начало — повторите ещё раз."
+    }
+  },
+  "proMode": {
+    "attach": "Прикрепить материал",
+    "mentionCourse": "引用课堂",
+    "loadSkill": "加载 skill",
+    "skillMenuTitle": "选择课程设计技能",
+    "skillsLoading": "正在加载 skill…",
+    "noSkillsAvailable": "暂无可用 skill",
+    "userSkillsGroup": "我的 Skill",
+    "builtinSkillsGroup": "内置 Skill",
+    "publicSkillsGroup": "Локальные общедоступные Skills",
+    "skillsLoadFailed": "Skill 加载失败，点击重试",
+    "retrySkills": "重试",
+    "noSkillMatch": "没有匹配“{{query}}”的 Skill",
+    "badgeAria": "Pro-режим",
+    "badgeEnter": "Pro-режим",
+    "badgeExit": "Вернуться в обычный режим",
+    "launchPlaceholder": "Опишите учебный опыт, который хотите создать",
+    "launchSend": "Начать сборку"
   }
 }

@@ -42,6 +42,11 @@ export const agentRuntimeConfig = {
   },
   /** Directory skills are loaded from. Overridable so a deployment can mount its own set. */
   skillsDir: process.env.OPENMAIC_AGENT_SKILLS_DIR ?? `${process.cwd()}/skills/agent-runtime`,
+  /** Read-only local skill roots explicitly exposed by the desktop shell. */
+  publicSkillsDirs: (process.env.OPENMAIC_PUBLIC_SKILLS_DIRS ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean),
   /** Classroom catalog is independent of the authoring skill directory. */
   classroomSkillsDir:
     process.env.OPENMAIC_CLASSROOM_SKILLS_DIR ?? `${process.cwd()}/skills/classroom`,

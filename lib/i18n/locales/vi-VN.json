@@ -367,7 +367,9 @@
     "chatPanel": {
       "expand": "Hiện bảng hội thoại",
       "collapse": "Ẩn bảng hội thoại"
-    }
+    },
+    "courseComplete": "Đã học xong bài",
+    "proModeDisabledHint": "Trang này không sửa được — hãy mở một slide bài học để dùng chế độ Pro."
   },
   "edit": {
     "undo": "Hoàn tác",
@@ -512,7 +514,9 @@
       "sceneHasErrors": "Trang này có lỗi",
       "addPage": "Thêm trang",
       "nextPage": "Trang sau",
-      "prevPage": "Trang trước"
+      "prevPage": "Trang trước",
+      "deleted": "Đã xóa",
+      "undo": "Hoàn tác"
     },
     "zorder": {
       "toFront": "Đưa lên trên cùng",
@@ -693,7 +697,14 @@
       "discussionAgent": "Người mở lời",
       "discussionAgentUnset": "Chưa chỉ định",
       "addAction": "Thêm hành động",
-      "fieldState": "Trạng thái"
+      "fieldState": "Trạng thái",
+      "voiceAll": "Lồng tiếng tất cả",
+      "counts": "{{speech}} lời giảng · {{cue}} hiệu ứng",
+      "panLeft": "Trượt sang trái",
+      "panRight": "Trượt sang phải",
+      "collapseAxis": "Thu về trục",
+      "expandTrack": "Mở rộng dải",
+      "discussionTerminal": "KẾT"
     },
     "picker": {
       "title": "Chèn hành động",
@@ -777,7 +788,8 @@
       "moveDown": "Chuyển xuống",
       "removeFromClass": "Bỏ khỏi lớp",
       "aiClassmates": "Bạn học AI · {{count}}",
-      "addRole": "Thêm vai"
+      "addRole": "Thêm vai",
+      "shortTitle": "Danh sách nhân vật"
     },
     "elementRef": {
       "remove": "移除引用 {{label}}",
@@ -788,7 +800,8 @@
     "dock": {
       "elementRefHint": "Tham chiếu phần tử — chọn phần tử để gửi kèm tin nhắn tiếp theo",
       "globalTools": "Công cụ chung"
-    }
+    },
+    "proMode": "Pro"
   },
   "whiteboard": {
     "title": "Bảng tương tác",
@@ -1863,7 +1876,8 @@
       "applyTitle": "Dùng cấu hình đề xuất của gói này?",
       "applyBody": "{{name}} đề xuất mô hình riêng cho các bước sau. Dùng chúng sẽ thay thế mô hình mỗi bước đang dùng, kể cả mặc định của máy chủ:",
       "applyKeep": "Giữ cấu hình hiện tại",
-      "applyRecommended": "Dùng cấu hình đề xuất của gói"
+      "applyRecommended": "Dùng cấu hình đề xuất của gói",
+      "keyStorage": "Khóa được mã hóa và lưu trên máy chủ, không hiển thị lại. Khi kết nối, các mô hình được gói này đề xuất sẽ được áp dụng cho các bước khóa học; nếu việc đó thay thế mô hình một bước đang dùng (mô hình bạn đã chọn hoặc mặc định của máy chủ), bạn sẽ được hỏi trước."
     },
     "skills": {
       "nav": "Skill",
@@ -1890,7 +1904,10 @@
       "deleting": "Đang xóa…",
       "deleteTitle": "Xóa skill?",
       "deleteConfirm": "Thao tác này sẽ xóa skill khỏi tài khoản của bạn và không thể hoàn tác.",
-      "deleteFailed": "Không thể xóa skill. Vui lòng thử lại."
+      "deleteFailed": "Không thể xóa skill. Vui lòng thử lại.",
+      "publicSkills": "Skill công khai cục bộ",
+      "emptyPublicSkills": "Không tìm thấy Skill công khai cục bộ.",
+      "publicDetailNote": "Skill này được phát hiện trong thư mục Skill công khai cục bộ. Skill chỉ đọc và không được đóng gói cùng OpenMAIC."
     },
     "ttsBrowserNativeTimelineNotice": "Giọng đọc của trình duyệt không hỗ trợ các chức năng âm thanh trên dòng thời gian của trình sửa (nghe thử, tạo lại, lồng tiếng hàng loạt). Hãy chuyển sang một nhà cung cấp giọng đọc có quản lý để tạo và quản lý âm thanh theo từng dòng.",
     "courseModels": {
@@ -2237,7 +2254,15 @@
     "webFetchSettings": "Lấy trang web",
     "webFetchHint": "Chọn cách đọc trang web. Dịch vụ lưu trữ chỉ nhận URL công khai được cho phép trong phiên. Kết quả vẫn là dữ liệu không đáng tin cậy và lỗi không làm chuyển sang dịch vụ khác.",
     "webFetchApiKey": "Khóa API",
-    "webFetchSharedKeyHint": "Khóa này cũng được dùng để trò chuyện với nhà cung cấp này. Thay đổi hoặc xóa khóa sẽ ảnh hưởng đến trò chuyện."
+    "webFetchSharedKeyHint": "Khóa này cũng được dùng để trò chuyện với nhà cung cấp này. Thay đổi hoặc xóa khóa sẽ ảnh hưởng đến trò chuyện.",
+    "resetSuccess": "Đã đặt lại về cấu hình mặc định",
+    "saveSuccess": "Đã lưu cài đặt",
+    "saveFailed": "Không lưu được cài đặt, vui lòng thử lại",
+    "syncToDesktop": "Đồng bộ với máy tính",
+    "syncToDesktopSuccess": "Đã đồng bộ cài đặt mô hình với ứng dụng máy tính",
+    "syncToDesktopFailed": "Không thể đồng bộ cài đặt mô hình với ứng dụng máy tính",
+    "qwenCloneRefText": "Enter the verbatim transcript of the reference audio",
+    "providerVeo": "Veo (Google)"
   },
   "workspace": {
     "knowledgeBase": {
@@ -2408,7 +2433,8 @@
     "heroSubtitle": "Share an idea and turn it into a learning journey people can step into",
     "newSession": "New chat",
     "sections": {
-      "sessions": "Chats"
+      "sessions": "Chats",
+      "courses": "Courses"
     },
     "coursesEmpty": "No courses yet",
     "sessionsEmpty": "No chats yet",
@@ -2655,7 +2681,14 @@
         }
       },
       "editDone": "Bắt đầu sửa"
-    }
+    },
+    "pagePosition": "Page {{index}} of {{total}}",
+    "exitPro": "Exit Pro",
+    "searchPlaceholder": "Filter by name",
+    "searchAria": "Search {{section}}",
+    "courseGeneratingRowHint": "Có thể mở khi tạo xong",
+    "moreUtilities": "More",
+    "tabsAria": "Chats and courses"
   },
   "profile": {
     "title": "Trang cá nhân",
@@ -3399,5 +3432,39 @@
       },
       "close": "Đóng hướng dẫn"
     }
+  },
+  "classroomComplete": {
+    "title": "Đã học xong bài",
+    "trailLabels": {
+      "slide": "trang",
+      "quiz": "câu đố",
+      "interactive": "phần tương tác",
+      "pbl": "dự án"
+    },
+    "quizScoreLabel": "Đúng {{correct}} / {{total}}",
+    "encouragement": {
+      "high": "Xuất sắc — bạn làm rất tốt.",
+      "mid": "Khá tốt — cứ giữ đà này.",
+      "low": "Khởi đầu ổn — hãy xem lại rồi thử lần nữa."
+    }
+  },
+  "proMode": {
+    "attach": "Đính kèm tài liệu",
+    "mentionCourse": "引用课堂",
+    "loadSkill": "加载 skill",
+    "skillMenuTitle": "选择课程设计技能",
+    "skillsLoading": "正在加载 skill…",
+    "noSkillsAvailable": "暂无可用 skill",
+    "userSkillsGroup": "我的 Skill",
+    "builtinSkillsGroup": "内置 Skill",
+    "publicSkillsGroup": "Skill công khai cục bộ",
+    "skillsLoadFailed": "Skill 加载失败，点击重试",
+    "retrySkills": "重试",
+    "noSkillMatch": "没有匹配“{{query}}”的 Skill",
+    "badgeAria": "Chế độ Pro",
+    "badgeEnter": "Chế độ Pro",
+    "badgeExit": "Quay lại chế độ cổ điển",
+    "launchPlaceholder": "Mô tả trải nghiệm học tập bạn muốn tạo",
+    "launchSend": "Bắt đầu tạo"
   }
 }

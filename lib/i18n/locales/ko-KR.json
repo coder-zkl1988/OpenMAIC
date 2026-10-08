@@ -367,7 +367,9 @@
     "chatPanel": {
       "expand": "대화 패널 펼치기",
       "collapse": "대화 패널 접기"
-    }
+    },
+    "courseComplete": "강좌 완료",
+    "proModeDisabledHint": "이 페이지에서는 편집할 수 없습니다 — 코스 슬라이드를 열면 Pro 모드로 편집할 수 있습니다."
   },
   "edit": {
     "undo": "실행 취소",
@@ -512,7 +514,9 @@
       "sceneHasErrors": "이 페이지에 오류가 있습니다",
       "addPage": "페이지 추가",
       "nextPage": "다음 페이지",
-      "prevPage": "이전 페이지"
+      "prevPage": "이전 페이지",
+      "deleted": "삭제됨",
+      "undo": "실행 취소"
     },
     "cue": {
       "speech": "내레이션",
@@ -620,7 +624,14 @@
       "discussionAgent": "시작자",
       "discussionAgentUnset": "지정 안 함",
       "addAction": "동작 추가",
-      "fieldState": "상태"
+      "fieldState": "상태",
+      "voiceAll": "전체 음성",
+      "counts": "내레이션 {{speech}}개 · 동작 {{cue}}개",
+      "panLeft": "왼쪽으로 이동",
+      "panRight": "오른쪽으로 이동",
+      "collapseAxis": "축으로 접기",
+      "expandTrack": "트랙 펼치기",
+      "discussionTerminal": "끝"
     },
     "picker": {
       "title": "동작 삽입",
@@ -777,7 +788,8 @@
       "moveDown": "아래로 이동",
       "removeFromClass": "수업에서 제거",
       "aiClassmates": "AI 반 친구 · {{count}}",
-      "addRole": "역할 추가"
+      "addRole": "역할 추가",
+      "shortTitle": "구성원"
     },
     "elementRef": {
       "remove": "移除引用 {{label}}",
@@ -788,7 +800,8 @@
     "dock": {
       "elementRefHint": "요소 참조 — 다음 메시지와 함께 보낼 요소 선택",
       "globalTools": "전역 도구"
-    }
+    },
+    "proMode": "프로 모드"
   },
   "whiteboard": {
     "title": "인터랙티브 화이트보드",
@@ -1863,7 +1876,8 @@
       "applyTitle": "이 플랜의 추천 구성을 사용할까요?",
       "applyBody": "{{name}}에서 다음 단계에 자체 모델을 추천합니다. 사용하면 서버 기본값을 포함해 각 단계가 현재 사용하는 모델이 바뀝니다:",
       "applyKeep": "현재 구성 유지",
-      "applyRecommended": "플랜 추천 구성 사용"
+      "applyRecommended": "플랜 추천 구성 사용",
+      "keyStorage": "키는 서버에 암호화되어 저장되며 다시 표시되지 않습니다. 연결하면 이 플랜의 추천 모델이 코스 단계에 적용됩니다. 단계가 현재 사용하는 모델(직접 선택한 모델이나 서버 기본값)이 바뀌는 경우 먼저 확인을 요청합니다."
     },
     "skills": {
       "nav": "스킬",
@@ -1890,7 +1904,10 @@
       "deleting": "삭제 중…",
       "deleteTitle": "스킬을 삭제할까요?",
       "deleteConfirm": "계정에서 이 스킬을 삭제합니다. 이 작업은 되돌릴 수 없습니다.",
-      "deleteFailed": "스킬을 삭제하지 못했습니다. 다시 시도하세요."
+      "deleteFailed": "스킬을 삭제하지 못했습니다. 다시 시도하세요.",
+      "publicSkills": "로컬 공개 스킬",
+      "emptyPublicSkills": "로컬 공개 스킬을 찾지 못했습니다.",
+      "publicDetailNote": "이 스킬은 로컬 공개 스킬 디렉터리에서 발견되었습니다. 읽기 전용이며 OpenMAIC에 포함되지 않습니다."
     },
     "ttsBrowserNativeTimelineNotice": "브라우저 내장 TTS는 편집기 타임라인의 오디오 기능(미리듣기·다시 생성·전체 음성 생성)을 지원하지 않습니다. 관리형 TTS 공급자로 전환하면 줄별 오디오를 생성·관리할 수 있습니다.",
     "courseModels": {
@@ -2237,7 +2254,15 @@
     "webFetchSettings": "웹 페이지 가져오기",
     "webFetchHint": "웹 페이지를 읽는 방법을 선택하세요. 호스팅 서비스에는 세션에서 허용된 공개 URL만 전달됩니다. 결과는 신뢰할 수 없는 데이터로 취급하며, 실패해도 다른 서비스로 전환하지 않습니다.",
     "webFetchApiKey": "API 키",
-    "webFetchSharedKeyHint": "이 키는 같은 제공업체와의 채팅에도 사용됩니다. 키를 변경하거나 삭제하면 채팅에도 영향을 줍니다."
+    "webFetchSharedKeyHint": "이 키는 같은 제공업체와의 채팅에도 사용됩니다. 키를 변경하거나 삭제하면 채팅에도 영향을 줍니다.",
+    "resetSuccess": "기본 설정으로 초기화되었습니다",
+    "saveSuccess": "설정이 저장되었습니다",
+    "saveFailed": "설정 저장에 실패했습니다. 다시 시도해 주세요",
+    "syncToDesktop": "데스크톱으로 동기화",
+    "syncToDesktopSuccess": "모델 설정을 데스크톱 앱에 동기화했습니다",
+    "syncToDesktopFailed": "모델 설정을 데스크톱 앱에 동기화하지 못했습니다",
+    "qwenCloneRefText": "Enter the verbatim transcript of the reference audio",
+    "providerVeo": "Veo (Google)"
   },
   "workspace": {
     "knowledgeBase": {
@@ -2408,7 +2433,8 @@
     "heroSubtitle": "Share an idea and turn it into a learning journey people can step into",
     "newSession": "New chat",
     "sections": {
-      "sessions": "Chats"
+      "sessions": "Chats",
+      "courses": "Courses"
     },
     "coursesEmpty": "No courses yet",
     "sessionsEmpty": "No chats yet",
@@ -2655,7 +2681,14 @@
         }
       },
       "editDone": "편집 시작"
-    }
+    },
+    "pagePosition": "Page {{index}} of {{total}}",
+    "exitPro": "Exit Pro",
+    "searchPlaceholder": "Filter by name",
+    "searchAria": "Search {{section}}",
+    "courseGeneratingRowHint": "생성이 완료되면 열 수 있습니다",
+    "moreUtilities": "More",
+    "tabsAria": "Chats and courses"
   },
   "profile": {
     "title": "프로필",
@@ -3399,5 +3432,39 @@
       },
       "close": "안내 닫기"
     }
+  },
+  "classroomComplete": {
+    "title": "강좌 완료",
+    "trailLabels": {
+      "slide": "페이지",
+      "quiz": "퀴즈",
+      "interactive": "인터랙티브",
+      "pbl": "프로젝트"
+    },
+    "quizScoreLabel": "{{total}}문제 중 {{correct}}개 정답",
+    "encouragement": {
+      "high": "훌륭합니다 — 완벽하게 해내셨어요!",
+      "mid": "잘하셨어요 — 계속 이대로 나아가세요.",
+      "low": "좋은 시작입니다 — 복습하고 다시 도전해 보세요."
+    }
+  },
+  "proMode": {
+    "attach": "자료 첨부",
+    "mentionCourse": "引用课堂",
+    "loadSkill": "加载 skill",
+    "skillMenuTitle": "选择课程设计技能",
+    "skillsLoading": "正在加载 skill…",
+    "noSkillsAvailable": "暂无可用 skill",
+    "userSkillsGroup": "我的 Skill",
+    "builtinSkillsGroup": "内置 Skill",
+    "publicSkillsGroup": "로컬 공개 스킬",
+    "skillsLoadFailed": "Skill 加载失败，点击重试",
+    "retrySkills": "重试",
+    "noSkillMatch": "没有匹配“{{query}}”的 Skill",
+    "badgeAria": "Pro 모드",
+    "badgeEnter": "Pro 모드",
+    "badgeExit": "일반 모드로 돌아가기",
+    "launchPlaceholder": "만들고 싶은 학습 경험을 설명해 보세요",
+    "launchSend": "구축 시작"
   }
 }

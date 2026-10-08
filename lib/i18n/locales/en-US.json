@@ -367,7 +367,9 @@
     "chatPanel": {
       "expand": "Show conversation panel",
       "collapse": "Hide conversation panel"
-    }
+    },
+    "courseComplete": "Course complete",
+    "proModeDisabledHint": "Editing isn't available on this page — open a course slide to edit with Pro mode."
   },
   "edit": {
     "undo": "Undo",
@@ -512,7 +514,9 @@
       "sceneHasErrors": "This page has errors",
       "addPage": "Add page",
       "nextPage": "Next page",
-      "prevPage": "Previous page"
+      "prevPage": "Previous page",
+      "deleted": "Deleted",
+      "undo": "Undo"
     },
     "zorder": {
       "toFront": "Bring to front",
@@ -693,7 +697,14 @@
       "discussionAgent": "Initiator",
       "discussionAgentUnset": "Unspecified",
       "addAction": "Add action",
-      "fieldState": "State"
+      "fieldState": "State",
+      "voiceAll": "Voice all",
+      "counts": "{{speech}} narration · {{cue}} cues",
+      "panLeft": "Pan left",
+      "panRight": "Pan right",
+      "collapseAxis": "Collapse to axis",
+      "expandTrack": "Expand track",
+      "discussionTerminal": "END"
     },
     "picker": {
       "title": "Insert action",
@@ -777,7 +788,8 @@
       "moveDown": "Move down",
       "removeFromClass": "Remove from class",
       "aiClassmates": "AI classmates · {{count}}",
-      "addRole": "Add role"
+      "addRole": "Add role",
+      "shortTitle": "Roster"
     },
     "elementRef": {
       "remove": "Remove reference {{label}}",
@@ -788,7 +800,8 @@
     "dock": {
       "elementRefHint": "Element references — pick elements to send with your next message",
       "globalTools": "Global tools"
-    }
+    },
+    "proMode": "Pro"
   },
   "whiteboard": {
     "title": "Interactive Whiteboard",
@@ -1863,7 +1876,8 @@
       "applyTitle": "Use this plan’s recommended setup?",
       "applyBody": "{{name}} recommends its own models for these stages. Using them replaces what each one uses now, the server's defaults included:",
       "applyKeep": "Keep my current setup",
-      "applyRecommended": "Use plan’s recommended setup"
+      "applyRecommended": "Use plan’s recommended setup",
+      "keyStorage": "The key is kept on the server, encrypted, and never shown again. Connecting applies this plan’s recommended models to the course stages; if that would replace what a stage uses now (a model you picked or the server’s default), you are asked first."
     },
     "skills": {
       "nav": "Skills",
@@ -1890,7 +1904,10 @@
       "deleting": "Deleting…",
       "deleteTitle": "Delete skill?",
       "deleteConfirm": "This removes the skill from your account. This action cannot be undone.",
-      "deleteFailed": "Could not delete the skill. Please try again."
+      "deleteFailed": "Could not delete the skill. Please try again.",
+      "publicSkills": "Local public skills",
+      "emptyPublicSkills": "No local public skills were discovered.",
+      "publicDetailNote": "This skill was discovered from a local public skill directory. It is read-only and not bundled with OpenMAIC."
     },
     "ttsBrowserNativeTimelineNotice": "Browser-native TTS doesn't support the editor timeline's audio features (preview, regenerate, and bulk voiceover). Switch to a managed TTS provider to generate and manage per-line audio.",
     "courseModels": {
@@ -2237,7 +2254,15 @@
     "webFetchSettings": "Web Fetch",
     "webFetchHint": "Choose how web pages are read. Hosted readers receive session-approved public URLs. Results remain untrusted, and failures do not switch readers.",
     "webFetchApiKey": "API Key",
-    "webFetchSharedKeyHint": "This key is also used for chat with this provider. Changing or removing it affects chat."
+    "webFetchSharedKeyHint": "This key is also used for chat with this provider. Changing or removing it affects chat.",
+    "resetSuccess": "Successfully reset to default configuration",
+    "saveSuccess": "Settings saved",
+    "saveFailed": "Failed to save settings, please try again",
+    "syncToDesktop": "Sync to desktop",
+    "syncToDesktopSuccess": "Model settings synced to the desktop app",
+    "syncToDesktopFailed": "Could not sync model settings to the desktop app",
+    "qwenCloneRefText": "Enter the verbatim transcript of the reference audio",
+    "providerVeo": "Veo (Google)"
   },
   "workspace": {
     "knowledgeBase": {
@@ -2408,7 +2433,8 @@
     "heroSubtitle": "Share an idea and turn it into a learning journey people can step into",
     "newSession": "New chat",
     "sections": {
-      "sessions": "Chats"
+      "sessions": "Chats",
+      "courses": "Courses"
     },
     "coursesEmpty": "No courses yet",
     "sessionsEmpty": "No chats yet",
@@ -2655,7 +2681,14 @@
         }
       },
       "editDone": "Start editing"
-    }
+    },
+    "pagePosition": "Page {{index}} of {{total}}",
+    "exitPro": "Exit Pro",
+    "searchPlaceholder": "Filter by name",
+    "searchAria": "Search {{section}}",
+    "courseGeneratingRowHint": "Available once generation completes",
+    "moreUtilities": "More",
+    "tabsAria": "Chats and courses"
   },
   "profile": {
     "title": "Profile",
@@ -3399,5 +3432,39 @@
       },
       "close": "Close guide"
     }
+  },
+  "classroomComplete": {
+    "title": "Course complete",
+    "trailLabels": {
+      "slide": "pages",
+      "quiz": "quizzes",
+      "interactive": "interactives",
+      "pbl": "projects"
+    },
+    "quizScoreLabel": "{{correct}} / {{total}} correct",
+    "encouragement": {
+      "high": "Outstanding — you nailed it.",
+      "mid": "Solid work — keep it up.",
+      "low": "A good start — review and try again."
+    }
+  },
+  "proMode": {
+    "attach": "Attach material",
+    "mentionCourse": "Reference a classroom",
+    "loadSkill": "Load a skill",
+    "skillMenuTitle": "Choose a course-design skill",
+    "skillsLoading": "Loading skills…",
+    "noSkillsAvailable": "No skills available",
+    "userSkillsGroup": "My Skills",
+    "builtinSkillsGroup": "Built-in Skills",
+    "publicSkillsGroup": "Local public Skills",
+    "skillsLoadFailed": "Skills failed to load. Click to retry",
+    "retrySkills": "Retry",
+    "noSkillMatch": "No Skills match “{{query}}”",
+    "badgeAria": "Pro mode",
+    "badgeEnter": "Pro mode",
+    "badgeExit": "Back to classic",
+    "launchPlaceholder": "Describe the learning experience you want to create",
+    "launchSend": "Start build"
   }
 }
