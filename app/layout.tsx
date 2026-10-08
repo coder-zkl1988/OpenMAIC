@@ -45,6 +45,8 @@ import './slide-fonts';
  * painted light and flip to dark afterwards. Keep in step with
  * `lib/hooks/use-theme.tsx`.
  */
+const DESKTOP_INIT_SCRIPT = `if(window.openmaicDesktop?.isDesktop)document.documentElement.dataset.openmaicDesktop=window.openmaicDesktop.platform`;
+
 const THEME_INIT_SCRIPT = `try{var t=localStorage.getItem('theme');if(t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}`;
 
 // Keep the browser's default cutout avoidance: full-screen routes such as
@@ -79,11 +81,13 @@ export default async function RootLayout({
     <html lang={locale} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: DESKTOP_INIT_SCRIPT }} />
       </head>
       <body
         className={`${GeistSans.variable} ${GeistMono.variable} antialiased`}
         suppressHydrationWarning
       >
+        <div className="desktop-titlebar" aria-hidden="true">OpenMAIC</div>
         <AdaptiveProvider initialMobileLayout={initialMobileLayout}>
           <ThemeProvider>
             <I18nProvider initialLocale={locale} initialResources={resources}>

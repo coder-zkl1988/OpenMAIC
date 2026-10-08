@@ -1980,7 +1980,7 @@ function WorkspaceShellController({ initialPanes }: { readonly initialPanes: Wor
             : `${chatOpen ? 'chat' : ''}${classroomOpen ? 'classroom' : ''}`
       }
       data-ws-pane-steady={paneSteady || undefined}
-      className="ws-root flex h-[100dvh] w-full overflow-hidden"
+      className="ws-root flex h-app w-full overflow-hidden"
       // The default only — the persisted width is applied to this same
       // variable in a layout effect, so server and client markup agree.
       style={{ ['--ws-rail-w' as string]: `${RAIL_WIDTH_DEFAULT}px` }}

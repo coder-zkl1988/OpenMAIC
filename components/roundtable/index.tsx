@@ -869,7 +869,7 @@ export function Roundtable({
               'z-[45] pointer-events-auto',
               overStage
                 ? 'absolute inset-x-0 bottom-0 h-screen'
-                : 'fixed top-0 left-0 right-0 bottom-14',
+                : 'fixed top-[var(--desktop-titlebar-height)] left-0 right-0 bottom-14',
             )}
             onClick={() => {
               setIsInputOpen(false);
