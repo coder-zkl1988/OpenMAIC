@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useSyncExternalStore } from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { X, Settings, Boxes, CreditCard, GraduationCap, Sparkles } from 'lucide-react';
@@ -58,7 +58,13 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
   // it), so the section is offered only once the server says the runtime is
   // available. Until then — and on a deployment without it — the item is
   // hidden, and a request to open it lands on the first section instead.
-  const skillsAvailable = useAgentRuntimeAvailable();
+  const runtimeSkillsAvailable = useAgentRuntimeAvailable();
+  const desktopEnvironment = useSyncExternalStore(
+    () => () => {},
+    () => window.openmaicDesktop?.isDesktop === true,
+    () => null,
+  );
+  const skillsAvailable = runtimeSkillsAvailable || desktopEnvironment === true;
   const [sandboxSettingsAvailable, setSandboxSettingsAvailable] = useState(false);
   useEffect(() => {
     if (!open) return;

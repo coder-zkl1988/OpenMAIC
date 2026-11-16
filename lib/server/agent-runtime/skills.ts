@@ -346,6 +346,43 @@ async function listBuiltinSkills(): Promise<LoadedSkill[]> {
   return builtinCache;
 }
 
+async function loadBuiltinSkills(directory: string): Promise<LoadedSkill[]> {
+  if (!existsSync(directory)) return [];
+  const posixSkillsDir = toPosixPath(directory);
+  const env = new PosixNormalizingEnv({ cwd: posixSkillsDir });
+  const { skills, diagnostics } = await loadSkills(env, posixSkillsDir);
+  for (const d of diagnostics) log.warn(`${d.code}: ${d.message} (${d.path})`);
+  return (skills as Skill[]).map((skill) => {
+    const constraintsPath = join(dirname(skill.filePath), 'outline-constraints.json');
+    let constraints: OutlineConstraints | null = null;
+    if (existsSync(constraintsPath)) {
+      try {
+        constraints = JSON.parse(readFileSync(constraintsPath, 'utf8')) as OutlineConstraints;
+      } catch (err) {
+        log.warn(`unparseable ${constraintsPath}: ${String(err)}`);
+      }
+    }
+    const title = readSkillTitle(skill.filePath);
+    return {
+      id: skill.name,
+      name: skill.name,
+      ...(title ? { title } : {}),
+      description: skill.description,
+      content: skill.content,
+      filePath: skill.filePath,
+      constraints,
+      source: 'builtin' as const,
+    };
+  });
+}
+
+let classroomCache: LoadedSkill[] | null = null;
+
+/** Skills mounted for classroom generation, independent of authoring skills. */
+export async function listClassroomSkills(): Promise<LoadedSkill[]> {
+  return (classroomCache ??= await loadBuiltinSkills(agentRuntimeConfig.classroomSkillsDir));
+}
+
 /** Builtins plus the current owner's user-authored skills. */
 export async function listSkills(ownerId?: string): Promise<LoadedSkill[]> {
   const builtins = await listBuiltinSkills();
@@ -733,13 +770,16 @@ export async function readSkillFileText(skill: LoadedSkill): Promise<string> {
  * invocation shape and transcript semantics remain pi-native.
  */
 export function createNativeSkillReadTool(
-  skills: readonly LoadedSkill[],
+  installedSkills: readonly LoadedSkill[] | (() => readonly LoadedSkill[]),
   onActivate: (skill: LoadedSkill) => void,
 ): AgentTool<typeof NativeReadParams, unknown> {
+  const installed = typeof installedSkills === 'function' ? installedSkills() : installedSkills;
   const roots = [
     skillsDir,
     ...publicSkillsDirs,
-    ...skills.filter((skill) => skill.source === 'builtin').map((skill) => dirname(skill.filePath)),
+    ...installed
+      .filter((skill) => skill.source === 'builtin')
+      .map((skill) => dirname(skill.filePath)),
   ];
   const assertAllowed = async (path: string): Promise<string> => {
     const canonical = await realpath(path);
@@ -764,6 +804,8 @@ export function createNativeSkillReadTool(
       // Database skills have deliberately virtual paths. Match the path
       // exactly against this run's already-loaded owner-scoped registry and
       // return memory; never pass it to realpath or widen filesystem access.
+      const skills: readonly LoadedSkill[] =
+        typeof installedSkills === 'function' ? installedSkills() : installedSkills;
       const virtual = skills.find(
         (skill) =>
           (skill.source === 'user' || skill.source === 'public') && params.path === skill.filePath,

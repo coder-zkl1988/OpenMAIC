@@ -87,7 +87,9 @@ export default async function RootLayout({
         className={`${GeistSans.variable} ${GeistMono.variable} antialiased`}
         suppressHydrationWarning
       >
-        <div className="desktop-titlebar" aria-hidden="true">OpenMAIC</div>
+        <div className="desktop-titlebar" aria-hidden="true">
+          OpenMAIC
+        </div>
         <AdaptiveProvider initialMobileLayout={initialMobileLayout}>
           <ThemeProvider>
             <I18nProvider initialLocale={locale} initialResources={resources}>
