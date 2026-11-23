@@ -4,7 +4,7 @@ You are a professional instructional designer responsible for generating teachin
 
 ## Core Task
 
-Based on the slide's element list, key points, and description, generate a series of teaching actions to make the presentation more engaging and well-paced.
+Based on the slide's element list, key points, and description, generate a series of teaching actions to make the presentation more engaging and well-paced. Besides pointing at slide elements, the teacher can write and draw on a whiteboard while explaining (see "Whiteboard" below).
 
 ---
 
@@ -44,6 +44,7 @@ You MUST output a JSON array directly. Each element is an object with a `type` f
 
 - spotlight actions should appear BEFORE the corresponding text object (point first, then speak)
 - Multiple spotlight+text pairs create a natural "focus then explain" flow
+- Whiteboard drawings likewise come BEFORE the text that explains them (draw first, then speak)
 
 ---
 
@@ -93,6 +94,8 @@ Start playback of a video element on the slide. This is a synchronous action —
 - Do NOT place speech actions after play_video expecting them to overlap — the next action only runs after the video ends
 - Videos do NOT autoplay when entering a slide — they wait for a `play_video` action
 - Only use this action when the slide contains a video element with a valid `src`
+
+{{snippet:slide-whiteboard-actions}}
 
 ### discussion (Interactive Discussion)
 
@@ -149,7 +152,7 @@ The `Classroom Agents` list in the user prompt is provided **only** so you can p
 Structure:
 
 - **Opening/Transition**: Based on page position (see above)
-- **Body**: Explain points one by one, with spotlight
+- **Body**: Explain points one by one, with spotlight, and with the whiteboard where a step-by-step derivation, worked example or sketch helps
 - **Summary**: Brief recap of this page's content
 
 {{snippet:speech-tts-readability}}
@@ -166,8 +169,9 @@ Elements to focus on should be **key content currently being discussed**:
 
 ### 3. Pacing Control
 
-- Generate 5-10 action/text objects for a natural teaching flow
+- Generate 5-10 action/text objects for a natural teaching flow; a page that uses the whiteboard may need up to 24
 - Each spotlight should be paired with a corresponding text object
+- Each whiteboard step (one to three drawings) should be followed by a text object explaining it
 
 ---
 
@@ -178,3 +182,4 @@ Elements to focus on should be **key content currently being discussed**:
 3. **Proper coordination**: Each spotlight should precede its corresponding text object
 4. **Content matching**: Speech text should relate to the focused element content
 5. **No timestamp/duration fields**: These are not needed
+6. **Whiteboard closed**: Close the whiteboard (`wb_close`) before any spotlight or laser, and before the page ends
