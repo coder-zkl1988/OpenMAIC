@@ -288,6 +288,7 @@
     "badge": {
       "qa": "Q&A",
       "discussion": "討論",
+      "aside": "助教答疑",
       "lecture": "授課"
     }
   },
@@ -863,7 +864,10 @@
     "voiceInputDisabled": "語音輸入已停用",
     "textInput": "文字輸入",
     "stopRecording": "停止錄音",
-    "startRecording": "開始錄音"
+    "startRecording": "開始錄音",
+    "raiseHand": "舉手",
+    "lowerHand": "放下手",
+    "handRaised": "已舉手"
   },
   "pbl": {
     "emptyProject": "PBL專案尚未生成，請透過課程生成建立",
@@ -1396,6 +1400,8 @@
     "keyboardShortcuts": "鍵盤快速鍵",
     "generalSettings": "一般設定",
     "systemSettings": "系統設定",
+    "assistantAnswersDuringLecture": "講課時由助教回答提問",
+    "assistantAnswersDuringLectureDesc": "開啟後，講課中提問不打斷老師，由助教在互動面板中回答",
     "importFromClipboard": "從剪貼簿匯入",
     "baseUrlRegion": {
       "china": "中國",

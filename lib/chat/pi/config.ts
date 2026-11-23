@@ -14,7 +14,10 @@ export function resolveAgentConfigs(body: StatelessChatRequest): AgentConfig[] {
   }
 
   const registry = useAgentRegistry.getState();
-  return body.config.agentIds
+  const agents = body.config.agentIds
     .map((id) => overrides.get(id) ?? registry.getAgent(id))
     .filter((agent): agent is AgentConfig => Boolean(agent));
+  return body.config.asideToLecture
+    ? agents.map((agent) => ({ ...agent, allowedActions: [] }))
+    : agents;
 }

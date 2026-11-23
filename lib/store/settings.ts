@@ -114,6 +114,7 @@ export interface SettingsState {
   ttsVolume: number; // 0-1, actual volume level
   autoPlayLecture: boolean;
   playbackSpeed: PlaybackSpeed;
+  assistantAnswersDuringLecture: boolean;
 
   // Agent settings
   selectedAgentIds: string[];
@@ -169,6 +170,7 @@ export interface SettingsState {
   setTTSVolume: (volume: number) => void;
   setAutoPlayLecture: (autoPlay: boolean) => void;
   setPlaybackSpeed: (speed: PlaybackSpeed) => void;
+  setAssistantAnswersDuringLecture: (enabled: boolean) => void;
 
   // Agent actions
   setSelectedAgentIds: (ids: string[]) => void;
@@ -200,6 +202,7 @@ const PERSISTED_FIELDS = [
   'ttsVolume',
   'autoPlayLecture',
   'playbackSpeed',
+  'assistantAnswersDuringLecture',
   'selectedAgentIds',
   'agentMode',
   'autoAgentCount',
@@ -284,6 +287,7 @@ export const useSettingsStore = create<SettingsState>()(
       ttsVolume: 1,
       autoPlayLecture: false,
       playbackSpeed: 1,
+      assistantAnswersDuringLecture: true,
 
       // Agents
       selectedAgentIds: ['default-1', 'default-2', 'default-3'],
@@ -311,6 +315,8 @@ export const useSettingsStore = create<SettingsState>()(
       setTTSVolume: (volume) => set({ ttsVolume: Math.max(0, Math.min(1, volume)) }),
       setAutoPlayLecture: (autoPlay) => set({ autoPlayLecture: autoPlay }),
       setPlaybackSpeed: (speed) => set({ playbackSpeed: speed }),
+      setAssistantAnswersDuringLecture: (enabled) =>
+        set({ assistantAnswersDuringLecture: enabled }),
 
       setSelectedAgentIds: (ids) => set({ selectedAgentIds: ids }),
       setAgentMode: (mode) => set({ agentMode: mode }),

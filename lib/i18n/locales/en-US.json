@@ -288,6 +288,7 @@
     "badge": {
       "qa": "Q&A",
       "discussion": "DISC",
+      "aside": "Assistant",
       "lecture": "LEC"
     }
   },
@@ -863,7 +864,10 @@
     "voiceInputDisabled": "Voice input disabled",
     "textInput": "Text input",
     "stopRecording": "Stop recording",
-    "startRecording": "Start recording"
+    "startRecording": "Start recording",
+    "raiseHand": "Raise hand",
+    "lowerHand": "Lower hand",
+    "handRaised": "Hand raised"
   },
   "pbl": {
     "emptyProject": "PBL project has not been generated yet. Please create via course generation.",
@@ -1396,6 +1400,8 @@
     "keyboardShortcuts": "Shortcuts",
     "generalSettings": "General",
     "systemSettings": "System",
+    "assistantAnswersDuringLecture": "Assistant answers during lecture",
+    "assistantAnswersDuringLectureDesc": "The assistant answers in the interaction panel while the teacher keeps lecturing",
     "importFromClipboard": "Import from Clipboard",
     "baseUrlRegion": {
       "china": "China",

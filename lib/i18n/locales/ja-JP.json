@@ -288,6 +288,7 @@
     "badge": {
       "qa": "Q&A",
       "discussion": "議論",
+      "aside": "アシスタント",
       "lecture": "講義"
     }
   },
@@ -863,7 +864,10 @@
     "voiceInputDisabled": "音声入力無効",
     "textInput": "テキスト入力",
     "stopRecording": "録音を停止",
-    "startRecording": "録音を開始"
+    "startRecording": "録音を開始",
+    "raiseHand": "挙手",
+    "lowerHand": "手を下ろす",
+    "handRaised": "挙手中"
   },
   "pbl": {
     "emptyProject": "PBLプロジェクトがまだ生成されていません。コース生成から作成してください。",
@@ -1396,6 +1400,8 @@
     "keyboardShortcuts": "ショートカット",
     "generalSettings": "一般",
     "systemSettings": "システム",
+    "assistantAnswersDuringLecture": "授業中はアシスタントが回答",
+    "assistantAnswersDuringLectureDesc": "教師が講義を続けている間、アシスタントがインタラクションパネルで回答します",
     "importFromClipboard": "クリップボードからインポート",
     "baseUrlRegion": {
       "china": "中国",

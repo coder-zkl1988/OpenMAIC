@@ -288,6 +288,7 @@
     "badge": {
       "qa": "Q&A",
       "discussion": "토론",
+      "aside": "어시스턴트",
       "lecture": "강의"
     }
   },
@@ -863,7 +864,10 @@
     "voiceInputDisabled": "음성 입력 비활성화됨",
     "textInput": "텍스트 입력",
     "stopRecording": "녹음 중지",
-    "startRecording": "녹음 시작"
+    "startRecording": "녹음 시작",
+    "raiseHand": "손들기",
+    "lowerHand": "손 내리기",
+    "handRaised": "손을 들었습니다"
   },
   "pbl": {
     "emptyProject": "PBL 프로젝트가 아직 생성되지 않았습니다. 강좌 생성을 통해 만들어주세요.",
@@ -1396,6 +1400,8 @@
     "keyboardShortcuts": "단축키",
     "generalSettings": "일반",
     "systemSettings": "시스템",
+    "assistantAnswersDuringLecture": "수업 중 어시스턴트가 답변",
+    "assistantAnswersDuringLectureDesc": "교사가 수업을 계속하는 동안 어시스턴트가 상호작용 패널에서 답변합니다",
     "importFromClipboard": "클립보드에서 가져오기",
     "baseUrlRegion": {
       "china": "중국",

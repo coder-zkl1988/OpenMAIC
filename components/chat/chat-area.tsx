@@ -20,10 +20,12 @@ import { PanelRightClose, BookOpen, MessageSquare } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import {
   useChatSessions,
+  isAsideSession,
   MANUAL_STOP_END_OPTIONS,
   type EndSessionOptions,
   type SessionCleanupPayload,
   type ChatMessageSendOptions,
+  type AsideMessageSendOptions,
 } from './use-chat-sessions';
 import { SessionList } from './session-list';
 import { LectureNotesView } from './lecture-notes-view';
@@ -54,6 +56,9 @@ interface ChatAreaProps {
   ) => void;
   /** When provided and returns true, StreamBuffer holds on the current text item after reveal. */
   shouldHoldAfterReveal?: () => { holding: boolean; segmentDone: number } | boolean;
+  onAsideLiveSpeech?: (text: string | null, agentId?: string | null) => void;
+  onAsideThinking?: (state: { stage: string; agentId?: string } | null) => void;
+  onAsideStateChange?: (state: { sessionId: string | null; isStreaming: boolean }) => void;
   currentSceneId?: string | null;
   currentActionIndex?: number | null;
   canJumpToAction?: (sceneId: string, actionIndex: number) => boolean;
@@ -72,6 +77,8 @@ export interface ChatAreaRef {
   softPauseActiveSession: () => Promise<void>;
   resumeActiveSession: () => Promise<void>;
   sendMessage: (content: string, options?: ChatMessageSendOptions) => Promise<void>;
+  sendAsideMessage: (content: string, options: AsideMessageSendOptions) => Promise<void>;
+  endAsideSession: () => Promise<void>;
   startDiscussion: (request: DiscussionRequest) => Promise<void>;
   startLecture: (sceneId: string) => Promise<string>;
   addLectureMessage: (sessionId: string, action: Action, actionIndex: number) => void;
@@ -111,6 +118,9 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
       onStopSession,
       onSegmentSealed,
       shouldHoldAfterReveal,
+      onAsideLiveSpeech,
+      onAsideThinking,
+      onAsideStateChange,
       currentSceneId,
       currentActionIndex,
       canJumpToAction,
@@ -142,6 +152,10 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
       resumeBuffer,
       pauseActiveLiveBuffer,
       resumeActiveLiveBuffer,
+      asideSessionId,
+      isAsideStreaming,
+      sendAsideMessage,
+      endAsideSession,
     } = useChatSessions({
       onLiveSpeech,
       onSpeechProgress,
@@ -153,7 +167,20 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
       onStopSession,
       onSegmentSealed,
       shouldHoldAfterReveal,
+      onAsideLiveSpeech,
+      onAsideThinking,
     });
+
+    const onAsideStateChangeRef = useRef(onAsideStateChange);
+    useEffect(() => {
+      onAsideStateChangeRef.current = onAsideStateChange;
+    }, [onAsideStateChange]);
+    useEffect(() => {
+      onAsideStateChangeRef.current?.({
+        sessionId: asideSessionId,
+        isStreaming: isAsideStreaming,
+      });
+    }, [asideSessionId, isAsideStreaming]);
 
     const [activeTab, setActiveTab] = useState<'lecture' | 'chat'>('lecture');
     const [noteTarget, setNoteTarget] = useState<{ sceneId: string; actionIndex: number } | null>(
@@ -193,7 +220,7 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
     );
 
     const softClosingChatSession = useMemo(
-      () => chatSessions.find((s) => s.status === 'soft-closing'),
+      () => chatSessions.find((s) => s.status === 'soft-closing' && !isAsideSession(s)),
       [chatSessions],
     );
 
@@ -208,6 +235,10 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
     const handleEndSession = useCallback(
       async (sessionId: string) => {
         const session = chatSessions.find((candidate) => candidate.id === sessionId);
+        if (session && isAsideSession(session)) {
+          if (session.id === asideSessionId) await endAsideSession();
+          return;
+        }
         if (session?.status === 'soft-closing') {
           const payload = await confirmSoftClosingSession(sessionId);
           if (payload) onStopSession?.(payload);
@@ -216,12 +247,21 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
         await endSession(sessionId, MANUAL_STOP_END_OPTIONS);
         onStopSession?.({ sessionId, source: 'manual_stop' });
       },
-      [chatSessions, confirmSoftClosingSession, endSession, onStopSession],
+      [
+        asideSessionId,
+        chatSessions,
+        confirmSoftClosingSession,
+        endAsideSession,
+        endSession,
+        onStopSession,
+      ],
     );
 
     const handleStopActiveSession = useCallback(async () => {
       const active = chatSessions.find(
-        (session) => session.status === 'active' || session.status === 'soft-closing',
+        (session) =>
+          (session.status === 'active' || session.status === 'soft-closing') &&
+          !isAsideSession(session),
       );
       if (active) await handleEndSession(active.id);
     }, [chatSessions, handleEndSession]);
@@ -250,6 +290,8 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
       softPauseActiveSession,
       resumeActiveSession,
       sendMessage,
+      sendAsideMessage,
+      endAsideSession,
       startDiscussion,
       startLecture,
       addLectureMessage,

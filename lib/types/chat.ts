@@ -124,6 +124,8 @@ export interface SessionConfig {
   agentIds: string[];
   triggerAgentId?: string; // For discussion: first agent to speak
   defaultAgentId?: string; // For QA: the responding agent
+  /** A teaching-assistant answer shown while the lecture keeps playing. */
+  aside?: boolean;
 }
 
 /**
@@ -400,6 +402,8 @@ export interface StatelessChatRequest {
     }>;
     /** Pi PoC: opt in to whiteboard tools; defaults off to keep the first A/B pass comparable. */
     piEnableWhiteboardTools?: boolean;
+    /** Restrict the request to a text-only teaching-assistant aside. */
+    asideToLecture?: boolean;
   };
   /** Accumulated director state from previous per-agent requests */
   directorState?: DirectorState;

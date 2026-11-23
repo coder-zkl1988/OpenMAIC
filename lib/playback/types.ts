@@ -28,6 +28,14 @@ export interface TriggerEvent {
   agentId?: string;
 }
 
+/** A hand waiting for an action boundary or already called by the teacher. */
+export type HandState = 'raised' | 'called';
+
+export interface HandCall {
+  /** The previous action finished before the learner was called. */
+  atBoundary: boolean;
+}
+
 /** Playback engine callbacks */
 export interface PlaybackEngineCallbacks {
   /** Notify frame media before narration, without waiting for a reply. */
@@ -48,6 +56,7 @@ export interface PlaybackEngineCallbacks {
   onDiscussionConfirmed?: (topic: string, prompt?: string, agentId?: string) => void;
   onDiscussionEnd?: () => void;
   onUserInterrupt?: (text: string) => void;
+  onHandCalled?: (call: HandCall) => void;
 
   // Topic / Transcript
   onTopicStart?: (type: 'lecture' | 'discussion', title: string) => void;

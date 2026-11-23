@@ -288,6 +288,7 @@
     "badge": {
       "qa": "Q/R",
       "discussion": "DISC",
+      "aside": "Assistant",
       "lecture": "COURS"
     }
   },
@@ -863,7 +864,10 @@
     "voiceInputDisabled": "Saisie vocale désactivée",
     "textInput": "Saisie au clavier",
     "stopRecording": "Arrêter l’enregistrement",
-    "startRecording": "Démarrer l’enregistrement"
+    "startRecording": "Démarrer l’enregistrement",
+    "raiseHand": "Lever la main",
+    "lowerHand": "Baisser la main",
+    "handRaised": "Main levée"
   },
   "pbl": {
     "emptyProject": "Le projet n’a pas encore été généré. Veuillez le créer via la génération de cours.",
@@ -1396,6 +1400,8 @@
     "keyboardShortcuts": "Raccourcis",
     "generalSettings": "Général",
     "systemSettings": "Système",
+    "assistantAnswersDuringLecture": "L'assistant répond pendant le cours",
+    "assistantAnswersDuringLectureDesc": "L'assistant répond dans le panneau d'interaction pendant que l'enseignant continue",
     "importFromClipboard": "Importer depuis le presse-papiers",
     "baseUrlRegion": {
       "china": "Chine",

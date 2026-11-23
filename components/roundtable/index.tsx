@@ -26,6 +26,7 @@ import {
   Volume2,
   Quote,
   X,
+  Hand,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { AudioIndicatorState } from './audio-indicator';
@@ -90,6 +91,9 @@ interface RoundtableProps {
   readonly isTopicPending?: boolean;
   readonly canSendMessage?: () => boolean;
   readonly onMessageSend?: (message: string) => void;
+  readonly handState?: 'raised' | 'called' | null;
+  readonly onRaiseHand?: () => void;
+  readonly onLowerHand?: () => void;
   readonly onDiscussionStart?: (request: DiscussionAction) => void;
   readonly onDiscussionSkip?: () => void;
   readonly onStopDiscussion?: () => void;
@@ -211,6 +215,9 @@ export function Roundtable({
   softCloseDeadline,
   isTopicPending,
   onMessageSend,
+  handState,
+  onRaiseHand,
+  onLowerHand,
   canSendMessage,
   onDiscussionStart,
   onDiscussionSkip,
@@ -1284,6 +1291,28 @@ export function Roundtable({
                       >
                         <MessageSquare className="w-4 h-4" />
                       </button>
+                      {onRaiseHand && (
+                        <button
+                          type="button"
+                          aria-label={
+                            handState ? t('roundtable.lowerHand') : t('roundtable.raiseHand')
+                          }
+                          title={handState ? t('roundtable.handRaised') : t('roundtable.raiseHand')}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            if (handState) onLowerHand?.();
+                            else onRaiseHand();
+                          }}
+                          className={cn(
+                            'w-8 h-8 rounded-full flex items-center justify-center transition-all active:scale-95',
+                            handState
+                              ? 'bg-amber-500 text-white'
+                              : 'text-gray-500 dark:text-gray-300 hover:text-gray-700 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-white/10',
+                          )}
+                        >
+                          <Hand className="w-4 h-4" />
+                        </button>
+                      )}
                     </>
                   )}
 

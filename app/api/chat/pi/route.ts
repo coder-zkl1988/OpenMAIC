@@ -212,7 +212,8 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
     };
 
     const supportsToolImages = modelInfo?.capabilities?.vision === true;
-    const enableWhiteboardTools = body.config.piEnableWhiteboardTools === true;
+    const enableWhiteboardTools =
+      body.config.asideToLecture !== true && body.config.piEnableWhiteboardTools === true;
     const childRuntimeMode = isPiNativeChildRuntimeEnabled() ? 'native' : 'legacy';
     const enableNativeChildSpotlight = isPiNativeChildSpotlightEnabled();
     const requestStartStageId = body.storeState.stage?.id;

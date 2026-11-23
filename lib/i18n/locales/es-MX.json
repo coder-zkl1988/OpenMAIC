@@ -288,6 +288,7 @@
     "badge": {
       "qa": "Q&A",
       "discussion": "DEB",
+      "aside": "Asistente",
       "lecture": "CLASE"
     }
   },
@@ -863,7 +864,10 @@
     "voiceInputDisabled": "Entrada de voz deshabilitada",
     "textInput": "Entrada de texto",
     "stopRecording": "Detener grabación",
-    "startRecording": "Iniciar grabación"
+    "startRecording": "Iniciar grabación",
+    "raiseHand": "Levantar la mano",
+    "lowerHand": "Bajar la mano",
+    "handRaised": "Mano levantada"
   },
   "pbl": {
     "emptyProject": "El proyecto de ABP aún no se ha generado. Créalo desde la generación de cursos.",
@@ -1396,6 +1400,8 @@
     "keyboardShortcuts": "Atajos",
     "generalSettings": "General",
     "systemSettings": "Sistema",
+    "assistantAnswersDuringLecture": "El asistente responde durante la clase",
+    "assistantAnswersDuringLectureDesc": "El asistente responde en el panel de interacción mientras el profesor continúa",
     "importFromClipboard": "Importar del portapapeles",
     "baseUrlRegion": {
       "china": "China",

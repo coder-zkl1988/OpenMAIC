@@ -288,6 +288,7 @@
     "badge": {
       "qa": "HỎI ĐÁP",
       "discussion": "THẢO LUẬN",
+      "aside": "Trợ lý",
       "lecture": "GIẢNG"
     }
   },
@@ -863,7 +864,10 @@
     "voiceInputDisabled": "Đã tắt nhập bằng giọng nói",
     "textInput": "Nhập bằng chữ",
     "stopRecording": "Dừng ghi âm",
-    "startRecording": "Bắt đầu ghi âm"
+    "startRecording": "Bắt đầu ghi âm",
+    "raiseHand": "Giơ tay",
+    "lowerHand": "Hạ tay",
+    "handRaised": "Đã giơ tay"
   },
   "pbl": {
     "emptyProject": "Chưa tạo dự án nào. Hãy tạo trong lúc soạn bài học.",
@@ -1396,6 +1400,8 @@
     "keyboardShortcuts": "Phím tắt",
     "generalSettings": "Chung",
     "systemSettings": "Hệ thống",
+    "assistantAnswersDuringLecture": "Trợ lý trả lời trong giờ học",
+    "assistantAnswersDuringLectureDesc": "Trợ lý trả lời trong bảng tương tác khi giáo viên vẫn tiếp tục giảng",
     "importFromClipboard": "Nhập từ bộ nhớ tạm",
     "baseUrlRegion": {
       "china": "Trung Quốc",

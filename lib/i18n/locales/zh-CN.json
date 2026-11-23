@@ -288,6 +288,7 @@
     "badge": {
       "qa": "Q&A",
       "discussion": "讨论",
+      "aside": "助教答疑",
       "lecture": "授课"
     }
   },
@@ -863,7 +864,10 @@
     "voiceInputDisabled": "语音输入已禁用",
     "textInput": "文字输入",
     "stopRecording": "停止录音",
-    "startRecording": "开始录音"
+    "startRecording": "开始录音",
+    "raiseHand": "举手",
+    "lowerHand": "放下手",
+    "handRaised": "已举手"
   },
   "pbl": {
     "emptyProject": "PBL项目尚未生成，请通过课程生成创建",
@@ -1396,6 +1400,8 @@
     "keyboardShortcuts": "键盘快捷键",
     "generalSettings": "常规设置",
     "systemSettings": "系统设置",
+    "assistantAnswersDuringLecture": "讲课时由助教回答提问",
+    "assistantAnswersDuringLectureDesc": "开启后，讲课中提问不打断老师，由助教在互动面板里回答",
     "importFromClipboard": "从剪贴板导入",
     "baseUrlRegion": {
       "china": "国内站",

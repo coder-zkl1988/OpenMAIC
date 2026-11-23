@@ -288,6 +288,7 @@
     "badge": {
       "qa": "أسئلة",
       "discussion": "نقاش",
+      "aside": "مساعدة",
       "lecture": "محاضرة"
     }
   },
@@ -863,7 +864,10 @@
     "voiceInputDisabled": "الإدخال الصوتي معطّل",
     "textInput": "إدخال نصي",
     "stopRecording": "إيقاف التسجيل",
-    "startRecording": "بدء التسجيل"
+    "startRecording": "بدء التسجيل",
+    "raiseHand": "رفع اليد",
+    "lowerHand": "خفض اليد",
+    "handRaised": "تم رفع اليد"
   },
   "pbl": {
     "emptyProject": "لم يتم توليد مشروع التعلم القائم على المشاريع بعد. يرجى إنشاؤه عبر توليد المقرر.",
@@ -1396,6 +1400,8 @@
     "keyboardShortcuts": "اختصارات لوحة المفاتيح",
     "generalSettings": "عام",
     "systemSettings": "النظام",
+    "assistantAnswersDuringLecture": "مساعد التدريس يجيب أثناء الدرس",
+    "assistantAnswersDuringLectureDesc": "يجيب المساعد عن الأسئلة في لوحة التفاعل بينما يواصل المعلم الشرح",
     "importFromClipboard": "استيراد من الحافظة",
     "baseUrlRegion": {
       "china": "الصين",

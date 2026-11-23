@@ -60,7 +60,8 @@ import { Header } from '@/components/header';
 import { CanvasArea } from '@/components/canvas/canvas-area';
 import { Roundtable } from '@/components/roundtable';
 import { PlaybackEngine, computePlaybackView, shouldAutoResumeLecture } from '@/lib/playback';
-import type { EngineMode, TriggerEvent, Effect } from '@/lib/playback';
+import { pickAssistantAgent, shouldAssistantAnswer } from '@/lib/playback/assistant-aside';
+import type { EngineMode, TriggerEvent, Effect, HandState } from '@/lib/playback';
 import {
   canJumpWithinReconstructablePrefix,
   isUnsafePlaybackNavigationAction,
@@ -249,6 +250,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     const setChatAreaCollapsed = useSettingsStore((s) => s.setChatAreaCollapsed);
     const setTTSMuted = useSettingsStore((s) => s.setTTSMuted);
     const setTTSVolume = useSettingsStore((s) => s.setTTSVolume);
+    const assistantAnswersDuringLecture = useSettingsStore((s) => s.assistantAnswersDuringLecture);
 
     // PlaybackEngine state
     const [engineMode, setEngineMode] = useState<EngineMode>('idle');
@@ -283,6 +285,15 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     const [chatIsSoftClosing, setChatIsSoftClosing] = useState(false);
     const [softCloseDeadline, setSoftCloseDeadline] = useState<number | undefined>();
     const [chatSessionType, setChatSessionType] = useState<string | null>(null);
+    const [handState, setHandState] = useState<HandState | null>(null);
+    const [assistantHandRaised, setAssistantHandRaised] = useState(false);
+    const [assistantAsideSessionId, setAssistantAsideSessionId] = useState<string | null>(null);
+    const [assistantAsideStreaming, setAssistantAsideStreaming] = useState(false);
+    const [assistantAsideSpeech, setAssistantAsideSpeech] = useState<string | null>(null);
+    const [assistantAsideThinking, setAssistantAsideThinking] = useState<{
+      stage: string;
+      agentId?: string;
+    } | null>(null);
 
     // Topic pending state: session is soft-paused, bubble stays visible, waiting for user input
     const [isTopicPending, setIsTopicPending] = useState(false);
@@ -327,6 +338,18 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
         selectedAgentIds.map((id) => agentsRecord[id]).filter((a): a is AgentConfig => a != null),
       [agentsRecord, selectedAgentIds],
     );
+    const assistantAgent = useMemo(() => pickAssistantAgent(selectedAgents), [selectedAgents]);
+    const assistantRouteOpen = Boolean(assistantAsideSessionId || assistantHandRaised);
+    const routeQuestionToAssistant = shouldAssistantAnswer({
+      enabled: assistantAnswersDuringLecture,
+      assistantAgentId: assistantAgent?.id ?? null,
+      asideOpen: assistantRouteOpen,
+      engineMode,
+      liveSessionOpen:
+        engineMode === 'live' || chatSessionType === 'qa' || chatSessionType === 'discussion',
+      teacherHandPending: handState !== null,
+      pausedForVoice: false,
+    });
 
     // Discussion TTS: audio indicator state
     const [audioIndicatorState, setAudioIndicatorState] = useState<AudioIndicatorState>('idle');
@@ -518,6 +541,12 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
       setChatIsSoftClosing(false);
       setChatSessionType(null);
       setIsDiscussionPaused(false);
+      setHandState(null);
+      setAssistantHandRaised(false);
+      setAssistantAsideSpeech(null);
+      setAssistantAsideThinking(null);
+      setAssistantAsideSessionId(null);
+      setAssistantAsideStreaming(false);
     }, []);
 
     /** Full scene reset (scene switch) — resetLiveState + lecture/visual state */
@@ -973,9 +1002,13 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           },
           onUserInterrupt: (text) => {
             // User interrupted → start a discussion via chat
+            setHandState(null);
             const snapshot = pendingInterruptElementReferenceRef.current;
             pendingInterruptElementReferenceRef.current = undefined;
             void sendMessageWithElementReference(text, snapshot);
+          },
+          onHandCalled: () => {
+            setHandState('called');
           },
           isAgentSelected: (agentId) => {
             const ids = useSettingsStore.getState().selectedAgentIds;
@@ -1936,7 +1969,13 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     const mobileNav = mobile ? (
       <MobileClassroomNav
         active={mobilePanel}
-        live={engineMode === 'playing' || chatIsStreaming}
+        live={
+          engineMode === 'playing' ||
+          chatIsStreaming ||
+          assistantAsideStreaming ||
+          Boolean(assistantAsideSpeech) ||
+          Boolean(assistantAsideThinking)
+        }
         onSelect={chooseMobilePanel}
       />
     ) : null;
@@ -2203,7 +2242,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                 speechProgress={speechProgress}
                 showEndFlash={showEndFlash}
                 endFlashSessionType={endFlashSessionType}
-                thinkingState={thinkingState}
+                thinkingState={thinkingState ?? assistantAsideThinking}
                 isCueUser={isCueUser}
                 cueUserOptions={cueUserOptions}
                 isSoftClosing={chatIsSoftClosing}
@@ -2218,6 +2257,24 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                         selectionVersion: draft.selectionVersion,
                       }
                     : undefined;
+                  if (routeQuestionToAssistant && assistantAgent) {
+                    setAssistantHandRaised(false);
+                    await chatAreaRef.current?.sendAsideMessage(msg, {
+                      agentId: assistantAgent.id,
+                      elementReference: elementReferenceSnapshot?.reference,
+                    });
+                    chatAreaRef.current?.switchToTab('chat');
+                    setIsCueUser(false);
+                    setCueUserOptions(undefined);
+                    return;
+                  }
+                  if (handState === 'raised' && engineRef.current?.attachQuestion(msg)) {
+                    setHandState(engineRef.current.getHandState());
+                    chatAreaRef.current?.switchToTab('chat');
+                    setIsCueUser(false);
+                    setCueUserOptions(undefined);
+                    return;
+                  }
                   // Always clear Level-1 pause state — the closure may hold a stale
                   // isDiscussionPaused value (e.g. voice input's onTranscription callback
                   // captures onMessageSend before React re-renders with the updated state).
@@ -2267,6 +2324,30 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                   // The real SSE event will overwrite this with the same or updated value.
                   setThinkingState({ stage: 'director' });
                 }}
+                handState={assistantHandRaised ? 'raised' : handState}
+                onRaiseHand={() => {
+                  if (
+                    assistantAnswersDuringLecture &&
+                    assistantAgent &&
+                    engineMode === 'playing' &&
+                    handState === null
+                  ) {
+                    setAssistantHandRaised(true);
+                    return;
+                  }
+                  if (engineRef.current?.raiseHand()) {
+                    setHandState(engineRef.current.getHandState());
+                  }
+                }}
+                onLowerHand={() => {
+                  if (assistantHandRaised) {
+                    setAssistantHandRaised(false);
+                    return;
+                  }
+                  if (engineRef.current?.lowerHand()) {
+                    setHandState(engineRef.current.getHandState());
+                  }
+                }}
                 onDiscussionStart={() => {
                   // User clicks "Join" on ProactiveCard
                   engineRef.current?.confirmDiscussion();
@@ -2292,8 +2373,18 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                       setIsDiscussionPaused(true);
                     }
                   }
-                  // Also pause playback engine
-                  if (engineRef.current && (engineMode === 'playing' || engineMode === 'live')) {
+                  // Keep the lecture running when an assistant is answering on
+                  // the side. The teacher-facing flow still pauses as before.
+                  const assistantKeepsLectureRunning =
+                    assistantAnswersDuringLecture &&
+                    Boolean(assistantAgent) &&
+                    (engineMode === 'playing' || assistantHandRaised) &&
+                    engineMode !== 'live';
+                  if (
+                    !assistantKeepsLectureRunning &&
+                    engineRef.current &&
+                    (engineMode === 'playing' || engineMode === 'live')
+                  ) {
                     engineRef.current.pause();
                   }
                 }}
@@ -2417,6 +2508,15 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                   // It gets properly cleared in doSessionCleanup and scene change.
                 }
               });
+            }}
+            onAsideLiveSpeech={(text) => {
+              setAssistantAsideSpeech(text);
+              if (text !== null) setAssistantAsideThinking(null);
+            }}
+            onAsideThinking={setAssistantAsideThinking}
+            onAsideStateChange={({ sessionId, isStreaming }) => {
+              setAssistantAsideSessionId(sessionId);
+              setAssistantAsideStreaming(isStreaming);
             }}
             onSpeechProgress={(ratio) => {
               const epoch = sceneEpochRef.current;

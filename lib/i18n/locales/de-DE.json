@@ -288,6 +288,7 @@
     "badge": {
       "qa": "Q&A",
       "discussion": "Disk.",
+      "aside": "Assistenz",
       "lecture": "Vortrag"
     }
   },
@@ -863,7 +864,10 @@
     "voiceInputDisabled": "Spracheingabe deaktiviert",
     "textInput": "Texteingabe",
     "stopRecording": "Aufnahme beenden",
-    "startRecording": "Aufnahme starten"
+    "startRecording": "Aufnahme starten",
+    "raiseHand": "Hand heben",
+    "lowerHand": "Hand senken",
+    "handRaised": "Hand gehoben"
   },
   "pbl": {
     "emptyProject": "Das PBL-Projekt wurde noch nicht generiert. Erstelle es über die Kursgenerierung.",
@@ -1396,6 +1400,8 @@
     "keyboardShortcuts": "Tastenkürzel",
     "generalSettings": "Allgemein",
     "systemSettings": "System",
+    "assistantAnswersDuringLecture": "Assistent beantwortet Fragen während des Unterrichts",
+    "assistantAnswersDuringLectureDesc": "Der Assistent beantwortet Fragen im Interaktionsbereich, während der Unterricht weiterläuft",
     "importFromClipboard": "Aus Zwischenablage importieren",
     "baseUrlRegion": {
       "china": "China",

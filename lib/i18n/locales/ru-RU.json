@@ -288,6 +288,7 @@
     "badge": {
       "qa": "Вопросы",
       "discussion": "ДИСКУС",
+      "aside": "Ассистент",
       "lecture": "ЛЕКЦ"
     }
   },
@@ -863,7 +864,10 @@
     "voiceInputDisabled": "Голосовой ввод отключён",
     "textInput": "Текстовый ввод",
     "stopRecording": "Остановить запись",
-    "startRecording": "Начать запись"
+    "startRecording": "Начать запись",
+    "raiseHand": "Поднять руку",
+    "lowerHand": "Опустить руку",
+    "handRaised": "Рука поднята"
   },
   "pbl": {
     "emptyProject": "PBL-проект ещё не создан. Создайте его через генерацию курса.",
@@ -1396,6 +1400,8 @@
     "keyboardShortcuts": "Горячие клавиши",
     "generalSettings": "Общие",
     "systemSettings": "Система",
+    "assistantAnswersDuringLecture": "Ассистент отвечает во время лекции",
+    "assistantAnswersDuringLectureDesc": "Ассистент отвечает в панели взаимодействия, пока преподаватель продолжает урок",
     "importFromClipboard": "Импорт из буфера",
     "baseUrlRegion": {
       "china": "Китай",
