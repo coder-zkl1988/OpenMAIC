@@ -82,6 +82,8 @@ describe.skipIf(!contractUrl)('versioned schema migrations at boot (PostgreSQL)'
       await withSchemaBootstrapLock(locked, ensureUserSkillSchema);
       await withSchemaBootstrapLock(locked, ensureGenerationRunSchema);
       await withSchemaBootstrapLock(locked, ensureSandboxEnvironmentSchema);
+      const { ensureBillingSchema } = await import('@openmaic/storage/billing/pg');
+      await withSchemaBootstrapLock(locked, ensureBillingSchema);
     } finally {
       await pool.end().catch(() => {});
     }

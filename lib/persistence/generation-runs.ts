@@ -36,6 +36,13 @@
  * `authorizeStart` hook attached to the run when it admitted it
  * (`lib/server/generation-run-hooks`), handed back to the host's hooks on
  * every execution of the run. Null for a run started without them.
+ *
+ * Version 6 adds `generation_run_credits`: the fixed-credit reservation a
+ * billing-enabled start held for the run (`lib/server/billing`), with the
+ * account it was reserved against and the id of the reservation that holds
+ * the credits. Settlement reads the recorded account, so a later owner claim
+ * (an `owner_merges` move) can never re-point a run's hold at another
+ * account's wallet.
  */
 import type { Queryable } from '@openmaic/storage/document/pg';
 import { applySchemaMigrations, type SchemaMigrationSet } from '@openmaic/storage/pg-migrations';
@@ -123,6 +130,23 @@ CREATE INDEX IF NOT EXISTS generation_runs_outline_auto_confirm_idx
 const HOST_ATTRIBUTES = `
 ALTER TABLE generation_runs ADD COLUMN IF NOT EXISTS host_attributes JSONB`;
 
+// The fixed-credit reservation a billing-enabled start held for the run: the
+// account the credits were reserved against (an `acct:<uuid>` owner id, lower
+//cased), the reservation that holds them (`billing_reservations`), and the
+// held amount. One row per run at most: a run is billed once, at its start.
+const RUN_CREDITS = `
+CREATE TABLE IF NOT EXISTS generation_run_credits (
+  run_id         TEXT PRIMARY KEY REFERENCES generation_runs(id) ON DELETE CASCADE,
+  account_id     TEXT NOT NULL,
+  reservation_id TEXT NOT NULL,
+  amount         BIGINT NOT NULL,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT generation_run_credits_amount_positive CHECK (amount > 0)
+);
+
+CREATE INDEX IF NOT EXISTS generation_run_credits_account_idx
+  ON generation_run_credits (account_id, created_at)`;
+
 export const GENERATION_RUN_MIGRATIONS: SchemaMigrationSet = {
   store: 'generation-runs',
   migrations: [
@@ -131,6 +155,7 @@ export const GENERATION_RUN_MIGRATIONS: SchemaMigrationSet = {
     { version: 3, name: 'run_report', up: RUN_REPORT },
     { version: 4, name: 'outline_auto_confirm', up: OUTLINE_AUTO_CONFIRM },
     { version: 5, name: 'host_attributes', up: HOST_ATTRIBUTES },
+    { version: 6, name: 'run_credits', up: RUN_CREDITS },
   ],
 };
 

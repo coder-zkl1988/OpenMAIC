@@ -5,9 +5,15 @@
  * defaults written by previous classroom loads are NOT user choices and must
  * never carry across stages — otherwise visiting a preset classroom would
  * permanently downgrade every auto classroom to preset agents.
+ *
+ * A course generated with its own classmates is taught by them: a user-set
+ * preset choice is parked there (not dropped) and comes back for the next
+ * course without generated classmates, unless the user asked to always use
+ * their preset classmates.
  */
 import { describe, it, expect } from 'vitest';
 import {
+  pickClassroomTeacher,
   restoreAgentSelection,
   type AgentSelection,
 } from '@/lib/orchestration/registry/agent-selection';
@@ -27,7 +33,7 @@ describe('restoreAgentSelection', () => {
     ).toEqual({
       selection: { mode: 'auto', selectedAgentIds: ['gen-a', 'gen-b'] },
       isUserSet: false,
-      presetChoice: ['default-1'],
+      parkedPresetAgentIds: ['default-1'],
     });
   });
 
@@ -35,20 +41,20 @@ describe('restoreAgentSelection', () => {
     const withRoster = restoreAgentSelection({
       persisted: { mode: 'auto', selectedAgentIds: ['gen-a'] },
       persistedIsUserSet: false,
-      persistedPresetChoice: ['default-2'],
+      parkedPresetAgentIds: ['default-2'],
       generatedAgentIds: ['gen-b'],
       isPresetAgent,
     });
     expect(withRoster).toEqual({
       selection: { mode: 'auto', selectedAgentIds: ['gen-b'] },
       isUserSet: false,
-      presetChoice: ['default-2'],
+      parkedPresetAgentIds: ['default-2'],
     });
     expect(
       restoreAgentSelection({
         persisted: withRoster.selection,
         persistedIsUserSet: withRoster.isUserSet,
-        persistedPresetChoice: withRoster.presetChoice,
+        parkedPresetAgentIds: withRoster.parkedPresetAgentIds,
         generatedAgentIds: [],
         stageAgentIds: ['default-4'],
         isPresetAgent,
@@ -70,6 +76,87 @@ describe('restoreAgentSelection', () => {
         isPresetAgent,
       }),
     ).toEqual({ selection: persisted, isUserSet: true });
+  });
+
+  it('keeps a user-set preset selection in such a course when asked to always use it', () => {
+    const persisted: AgentSelection = {
+      mode: 'preset',
+      selectedAgentIds: ['default-2', 'default-3'],
+    };
+    expect(
+      restoreAgentSelection({
+        persisted,
+        persistedIsUserSet: true,
+        generatedAgentIds: ['gen-a', 'gen-b'],
+        isPresetAgent,
+        presetInGeneratedCourses: true,
+      }),
+    ).toEqual({ selection: persisted, isUserSet: true });
+    // A parked choice comes back the same way
+    expect(
+      restoreAgentSelection({
+        persisted: { mode: 'auto', selectedAgentIds: ['gen-old'] },
+        persistedIsUserSet: false,
+        generatedAgentIds: ['gen-a'],
+        isPresetAgent,
+        parkedPresetAgentIds: ['default-4'],
+        presetInGeneratedCourses: true,
+      }),
+    ).toEqual({ selection: { mode: 'preset', selectedAgentIds: ['default-4'] }, isUserSet: true });
+  });
+
+  it('keeps a parked preset parked across courses with their own classmates', () => {
+    expect(
+      restoreAgentSelection({
+        persisted: { mode: 'auto', selectedAgentIds: ['gen-old'] },
+        persistedIsUserSet: false,
+        generatedAgentIds: ['gen-a'],
+        isPresetAgent,
+        parkedPresetAgentIds: ['default-2'],
+      }),
+    ).toEqual({
+      selection: { mode: 'auto', selectedAgentIds: ['gen-a'] },
+      isUserSet: false,
+      parkedPresetAgentIds: ['default-2'],
+    });
+  });
+
+  it('brings a parked preset back, as the user choice, for a course without generated classmates', () => {
+    expect(
+      restoreAgentSelection({
+        persisted: { mode: 'auto', selectedAgentIds: ['gen-old'] },
+        persistedIsUserSet: false,
+        generatedAgentIds: [],
+        stageAgentIds: ['default-1'],
+        isPresetAgent,
+        parkedPresetAgentIds: ['default-2', 'default-4'],
+      }),
+    ).toEqual({
+      selection: { mode: 'preset', selectedAgentIds: ['default-2', 'default-4'] },
+      isUserSet: true,
+    });
+  });
+
+  it('drops a parked preset that is no longer valid, and ignores one behind a user-set auto choice', () => {
+    expect(
+      restoreAgentSelection({
+        persisted: { mode: 'auto', selectedAgentIds: [] },
+        persistedIsUserSet: false,
+        generatedAgentIds: [],
+        stageAgentIds: ['default-1'],
+        isPresetAgent,
+        parkedPresetAgentIds: ['gen-stale'],
+      }),
+    ).toEqual({ selection: { mode: 'preset', selectedAgentIds: ['default-1'] }, isUserSet: false });
+    expect(
+      restoreAgentSelection({
+        persisted: { mode: 'auto', selectedAgentIds: ['gen-b'] },
+        persistedIsUserSet: true,
+        generatedAgentIds: ['gen-a', 'gen-b'],
+        isPresetAgent,
+        parkedPresetAgentIds: ['default-2'],
+      }),
+    ).toEqual({ selection: { mode: 'auto', selectedAgentIds: ['gen-b'] }, isUserSet: true });
   });
 
   it("keeps a user-set auto selection that is a subset of this stage's generated agents", () => {
@@ -193,6 +280,8 @@ describe('restoreAgentSelection', () => {
   });
 
   it('carries a user-set preset choice through the same A → B → A round-trip', () => {
+    // A has its own classmates (the preset is parked there), B has none (the
+    // preset comes back as the user's choice)
     const persisted: AgentSelection = { mode: 'preset', selectedAgentIds: ['default-2'] };
     const roster: AgentSelection = { mode: 'auto', selectedAgentIds: ['gen-a1'] };
     let state: ReturnType<typeof restoreAgentSelection> = { selection: persisted, isUserSet: true };
@@ -200,7 +289,7 @@ describe('restoreAgentSelection', () => {
       state = restoreAgentSelection({
         persisted: state.selection,
         persistedIsUserSet: state.isUserSet,
-        persistedPresetChoice: state.presetChoice,
+        parkedPresetAgentIds: state.parkedPresetAgentIds,
         generatedAgentIds,
         stageAgentIds,
         isPresetAgent,
@@ -210,13 +299,13 @@ describe('restoreAgentSelection', () => {
     expect(load(['gen-a1'])).toEqual({
       selection: roster,
       isUserSet: false,
-      presetChoice: ['default-2'],
+      parkedPresetAgentIds: ['default-2'],
     });
     expect(load([], ['default-1'])).toEqual({ selection: persisted, isUserSet: true });
     expect(load(['gen-a1'])).toEqual({
       selection: roster,
       isUserSet: false,
-      presetChoice: ['default-2'],
+      parkedPresetAgentIds: ['default-2'],
     });
   });
 });

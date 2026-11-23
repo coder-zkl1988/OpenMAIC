@@ -321,11 +321,12 @@ export interface InteractiveComponentReference {
   selector: string;
 }
 
-/** Identity only; content is resolved from this request's Stage snapshot. */
+/** A live pick names the board revision the learner actually saw. Older picks use the Stage snapshot. */
 export interface WhiteboardElementReference {
   kind: 'whiteboard_element';
   whiteboardId: string;
   elementId: string;
+  runtime?: { stageId: string; lastSeq: number };
 }
 
 export type ElementReference =
@@ -486,7 +487,7 @@ export type StatelessEvent =
             stageId: string;
             manualVisibilityRevision: number;
           }
-        | { kind: 'projection'; stageId: string; lastSeq: number };
+        | { kind: 'projection'; stageId: string; lastSeq: number; addedElementId?: string };
     }
   | { type: 'cue_user'; data: { fromAgentId?: string; prompt?: string; options?: string[] } }
   | {

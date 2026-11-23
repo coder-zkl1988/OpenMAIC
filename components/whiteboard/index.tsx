@@ -23,6 +23,7 @@ import { refreshWhiteboardRuntimeProjection } from '@/lib/whiteboard/runtime/bro
 
 interface WhiteboardProps {
   readonly isOpen: boolean;
+  readonly isLiveSession?: boolean;
   readonly onClose: () => void;
   readonly elementPickActive?: boolean;
   readonly whiteboardElementReference?: WhiteboardElementReference;
@@ -35,6 +36,7 @@ interface WhiteboardProps {
  */
 export function Whiteboard({
   isOpen,
+  isLiveSession,
   onClose,
   elementPickActive,
   whiteboardElementReference,
@@ -53,6 +55,8 @@ export function Whiteboard({
   const canvasRef = useRef<WhiteboardCanvasHandle>(null);
   const snapshotCount = useWhiteboardHistoryStore((s) => s.snapshots.length);
   const runtimeProjection = useCanvasStore.use.runtimeWhiteboardProjection();
+  const manualRevision = useCanvasStore.use.whiteboardManualVisibilityRevision();
+  const lastManualRevision = useRef(manualRevision);
 
   // Get element count for indicator
   const { source, whiteboard } = getDisplayedWhiteboard(stage, runtimeProjection);
@@ -67,7 +71,9 @@ export function Whiteboard({
   useEffect(() => {
     const stageId = stage?.id;
     const stageChanged = previousStageIdRef.current !== stageId;
-    const opened = !wasOpenRef.current && isOpen;
+    const manuallyOpened =
+      !wasOpenRef.current && isOpen && manualRevision !== lastManualRevision.current;
+    lastManualRevision.current = manualRevision;
     previousStageIdRef.current = stageId;
     wasOpenRef.current = isOpen;
 
@@ -75,10 +81,10 @@ export function Whiteboard({
       useCanvasStore.getState().clearRuntimeWhiteboardProjection();
       return;
     }
-    if (stageChanged || opened) {
+    if (stageChanged || (manuallyOpened && !isLiveSession)) {
       void refreshWhiteboardRuntimeProjection(stageId);
     }
-  }, [isOpen, stage?.id]);
+  }, [isOpen, isLiveSession, manualRevision, stage?.id]);
 
   useEffect(() => {
     if (runtimeAuthoritative) setHistoryOpen(false);
@@ -233,7 +239,6 @@ export function Whiteboard({
                 onViewModifiedChange={setViewModified}
               />
               {(elementPickActive || selectedElementId) &&
-                !runtimeAuthoritative &&
                 !isClearing &&
                 whiteboard &&
                 onPickElement &&

@@ -89,7 +89,7 @@ import {
   getDisplayedWhiteboard,
   isWhiteboardReferenceAvailable,
 } from '@/lib/whiteboard/element-reference';
-import type { ElementReference } from '@/lib/types/chat';
+import type { ElementReference, WhiteboardElementReference } from '@/lib/types/chat';
 import type {
   PlaybackInteractiveComponentPick,
   PlaybackInteractivePickerState,
@@ -265,6 +265,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
 
     // Streaming state for stop button (Issue 1)
     const [chatIsStreaming, setChatIsStreaming] = useState(false);
+    const [explainedElement, setExplainedElement] = useState<WhiteboardElementReference>();
     const [chatIsSoftClosing, setChatIsSoftClosing] = useState(false);
     const [softCloseDeadline, setSoftCloseDeadline] = useState<number | undefined>();
     const [chatSessionType, setChatSessionType] = useState<string | null>(null);
@@ -365,6 +366,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
 
     const sendMessageWithElementReference = useCallback(
       (text: string, snapshot?: ElementReferenceSendSnapshot) => {
+        setExplainedElement(undefined);
         return chatAreaRef.current?.sendMessage(
           text,
           snapshot
@@ -380,6 +382,12 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                     )
                   ) {
                     return;
+                  }
+                  if (
+                    snapshot.reference.kind === 'whiteboard_element' &&
+                    snapshot.reference.runtime
+                  ) {
+                    setExplainedElement(snapshot.reference);
                   }
                   setDraftElementReference(null);
                 },
@@ -499,6 +507,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
       setCueUserOptions(undefined);
       setIsTopicPending(false);
       setChatIsStreaming(false);
+      setExplainedElement(undefined);
       setChatIsSoftClosing(false);
       setChatSessionType(null);
       setIsDiscussionPaused(false);
@@ -1498,7 +1507,6 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
       showElementReference &&
       whiteboardOpen &&
       !whiteboardClearing &&
-      displayedWhiteboardSource === 'stage_snapshot' &&
       displayedWhiteboard?.elements.length,
     );
     const canPickElement =
@@ -1519,6 +1527,9 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
             kind: 'whiteboard_element',
             whiteboardId: displayedWhiteboard.id,
             elementId: element.id,
+            ...(displayedWhiteboardSource === 'runtime_store' && runtimeProjection?.lastSeq != null
+              ? { runtime: { stageId: stage.id, lastSeq: runtimeProjection.lastSeq } }
+              : {}),
           },
           selectionVersion,
           elementType: element.type,
@@ -1529,6 +1540,8 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
         canPickWhiteboardElement,
         stage,
         displayedWhiteboard,
+        displayedWhiteboardSource,
+        runtimeProjection,
         setElementPickActive,
         setDraftElementReference,
         t,
@@ -1953,7 +1966,9 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                 showElementReference &&
                 draftElementReference?.reference.kind === 'whiteboard_element'
                   ? draftElementReference.reference
-                  : undefined
+                  : showElementReference && chatIsStreaming
+                    ? explainedElement
+                    : undefined
               }
               onPickWhiteboardElement={handlePickWhiteboardElement}
               onCancelElementPick={() => setElementPickActive(false)}

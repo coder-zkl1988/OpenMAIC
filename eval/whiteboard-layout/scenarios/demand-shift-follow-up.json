@@ -1,0 +1,223 @@
+{
+  "id": "demand-shift-follow-up",
+  "name": "供需图上的追问",
+  "description": "点选绿色箭头，解释需求变化并在原图上标记新均衡。",
+  "tags": [
+    "economics",
+    "follow-up",
+    "geometry",
+    "zh-CN"
+  ],
+  "initialStoreState": {
+    "stage": {
+      "id": "eval-demand-shift",
+      "name": "供给与需求",
+      "languageDirective": "zh-CN",
+      "createdAt": 1700000000,
+      "updatedAt": 1700000000
+    },
+    "scenes": [],
+    "currentSceneId": null,
+    "whiteboardElements": [
+      {
+        "type": "line",
+        "id": "axis-quantity",
+        "left": 75,
+        "top": 442,
+        "width": 3,
+        "start": [
+          0,
+          0
+        ],
+        "end": [
+          535,
+          0
+        ],
+        "style": "solid",
+        "color": "#374151",
+        "points": [
+          "",
+          "arrow"
+        ]
+      },
+      {
+        "type": "line",
+        "id": "axis-price",
+        "left": 75,
+        "top": 58,
+        "width": 3,
+        "start": [
+          0,
+          384
+        ],
+        "end": [
+          0,
+          0
+        ],
+        "style": "solid",
+        "color": "#374151",
+        "points": [
+          "",
+          "arrow"
+        ]
+      },
+      {
+        "type": "line",
+        "id": "supply",
+        "left": 100,
+        "top": 100,
+        "width": 3,
+        "start": [
+          0,
+          300
+        ],
+        "end": [
+          400,
+          0
+        ],
+        "style": "solid",
+        "color": "#c35419",
+        "points": [
+          "",
+          ""
+        ]
+      },
+      {
+        "type": "line",
+        "id": "demand-1",
+        "left": 100,
+        "top": 100,
+        "width": 3,
+        "start": [
+          0,
+          0
+        ],
+        "end": [
+          400,
+          300
+        ],
+        "style": "solid",
+        "color": "#395fa6",
+        "points": [
+          "",
+          ""
+        ]
+      },
+      {
+        "type": "line",
+        "id": "demand-2",
+        "left": 180,
+        "top": 100,
+        "width": 3,
+        "start": [
+          0,
+          0
+        ],
+        "end": [
+          400,
+          300
+        ],
+        "style": "solid",
+        "color": "#395fa6",
+        "points": [
+          "",
+          ""
+        ]
+      },
+      {
+        "type": "line",
+        "id": "demand-shift",
+        "left": 200,
+        "top": 175,
+        "width": 3,
+        "start": [
+          0,
+          0
+        ],
+        "end": [
+          80,
+          0
+        ],
+        "style": "solid",
+        "color": "#198754",
+        "points": [
+          "",
+          "arrow"
+        ]
+      },
+      {
+        "type": "text",
+        "id": "s-label",
+        "left": 497,
+        "top": 65,
+        "width": 76,
+        "height": 32,
+        "rotate": 0,
+        "content": "<p>S</p>",
+        "defaultFontName": "Arial",
+        "defaultColor": "#273449"
+      },
+      {
+        "type": "text",
+        "id": "d1-label",
+        "left": 485,
+        "top": 402,
+        "width": 76,
+        "height": 32,
+        "rotate": 0,
+        "content": "<p>D₁</p>",
+        "defaultFontName": "Arial",
+        "defaultColor": "#273449"
+      },
+      {
+        "type": "text",
+        "id": "d2-label",
+        "left": 565,
+        "top": 402,
+        "width": 76,
+        "height": 32,
+        "rotate": 0,
+        "content": "<p>D₂</p>",
+        "defaultFontName": "Arial",
+        "defaultColor": "#273449"
+      },
+      {
+        "type": "text",
+        "id": "p-label",
+        "left": 47,
+        "top": 45,
+        "width": 76,
+        "height": 32,
+        "rotate": 0,
+        "content": "<p>P</p>",
+        "defaultFontName": "Arial",
+        "defaultColor": "#273449"
+      },
+      {
+        "type": "text",
+        "id": "q-label",
+        "left": 615,
+        "top": 430,
+        "width": 76,
+        "height": 32,
+        "rotate": 0,
+        "content": "<p>Q</p>",
+        "defaultFontName": "Arial",
+        "defaultColor": "#273449"
+      }
+    ]
+  },
+  "config": {
+    "agentIds": [
+      "default-1"
+    ],
+    "sessionType": "qa"
+  },
+  "turns": [
+    {
+      "userMessage": "图上这个绿色箭头是什么意思？请保留原图，用一个小实心点标出新的均衡，并说明价格和数量怎么变。",
+      "referenceElementId": "demand-shift",
+      "supplyDemandCheck": true
+    }
+  ]
+}

@@ -512,7 +512,7 @@ describe('PlaybackChromeRoot element-reference ownership', () => {
   });
 
   it.each([false, true])(
-    'disables selection under runtime authority (already armed: %s)',
+    'selects the displayed runtime version (already armed: %s)',
     async (alreadyArmed) => {
       const board = {
         id: 'board',
@@ -529,13 +529,17 @@ describe('PlaybackChromeRoot element-reference ownership', () => {
       }
       mocks.runtimeProjection = { stageId: 'stage-1', lastSeq: 7, whiteboard: board };
       await renderOwner();
-      expect(mocks.roundtableProps?.canPickSlideElement).toBe(false);
-      click('toggle-pick');
-      expect(mocks.canvasProps?.elementPickActive).toBe(false);
+      expect(mocks.roundtableProps?.canPickSlideElement).toBe(true);
+      if (!mocks.canvasProps?.elementPickActive) click('toggle-pick');
+      expect(mocks.canvasProps?.elementPickActive).toBe(true);
       act(() =>
         (mocks.canvasProps?.onPickWhiteboardElement as (element: unknown) => void)(textElement),
       );
-      expect(container.querySelector('[data-testid="owner-pill"]')).toBeNull();
+      click('send');
+      expect(mocks.sendMessage.mock.calls[0][1].elementReference).toEqual({
+        kind: 'whiteboard_element', whiteboardId: 'board', elementId: 'text-1',
+        runtime: {stageId: 'stage-1', lastSeq: 7},
+      });
     },
   );
 

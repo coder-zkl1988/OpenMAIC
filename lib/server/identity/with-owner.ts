@@ -20,10 +20,12 @@ import type { OwnerAuthRequest, OwnerPrincipal } from './types';
  * the anonymous fallback off. It is never answered as a fresh anonymous owner
  * instead.
  */
-export function invalidOwnerCredentialResponse(): Response {
+export function invalidOwnerCredentialResponse(clearCookies?: readonly string[]): Response {
+  const headers = new Headers();
+  for (const value of clearCookies ?? []) headers.append('Set-Cookie', value);
   return Response.json(
     { error: { code: 'INVALID_CREDENTIAL', message: 'invalid owner credential' } },
-    { status: 401 },
+    { status: 401, headers },
   );
 }
 
@@ -39,7 +41,9 @@ export async function authenticateRequestOwner(
   req: OwnerAuthRequest,
 ): Promise<RequestOwnerResolution> {
   const outcome = await resolveRequestOwner(req);
-  if (!outcome.ok) return { ok: false, response: invalidOwnerCredentialResponse() };
+  if (!outcome.ok) {
+    return { ok: false, response: invalidOwnerCredentialResponse(outcome.clearCookies) };
+  }
   const responseHeaders = new Headers();
   for (const value of outcome.setCookies ?? []) responseHeaders.append('Set-Cookie', value);
   const principal = await autoClaim(req, outcome.principal, responseHeaders);

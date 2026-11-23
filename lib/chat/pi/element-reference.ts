@@ -9,7 +9,9 @@ import {
   type ShapePathFormulasKeys,
   type TextType,
   type WidgetType,
+  type Whiteboard,
 } from '@openmaic/dsl';
+import type { WhiteboardReferenceReader } from '@/lib/whiteboard/runtime/store';
 import { parseHTML } from 'linkedom/worker';
 import {
   defaultTreeAdapter,
@@ -237,7 +239,8 @@ export type SlideElementEvidence = ProjectedElementEvidence & {
 
 export type WhiteboardElementEvidence = ProjectedElementEvidence & {
   kind: 'whiteboard_element';
-  source: 'request_start_snapshot';
+  source: 'request_start_snapshot' | 'runtime_store';
+  lastSeq?: number;
   whiteboardId: string;
 };
 
@@ -1570,6 +1573,24 @@ export function validateWhiteboardReference(value: unknown): WhiteboardElementRe
   }
   const record = value as Record<string, unknown>;
   const keys = ['kind', 'whiteboardId', 'elementId'];
+  if ('runtime' in record) {
+    keys.push('runtime');
+    const runtime = record.runtime as WhiteboardElementReference['runtime'];
+    if (
+      !runtime ||
+      typeof runtime !== 'object' ||
+      Array.isArray(runtime) ||
+      Object.keys(runtime).length !== 2 ||
+      typeof runtime.stageId !== 'string' ||
+      !runtime.stageId ||
+      runtime.stageId !== runtime.stageId.trim() ||
+      codePointLength(runtime.stageId) > ID_LIMIT ||
+      !Number.isSafeInteger(runtime.lastSeq) ||
+      runtime.lastSeq < 0
+    ) {
+      throw new ElementReferenceValidationError('Invalid whiteboard selection revision');
+    }
+  }
   if (
     Object.keys(record).length !== keys.length ||
     Object.keys(record).some((key) => !keys.includes(key)) ||
@@ -1586,11 +1607,10 @@ export function validateWhiteboardReference(value: unknown): WhiteboardElementRe
   return record as unknown as WhiteboardElementReference;
 }
 
-function resolveWhiteboardElementReference(
-  body: Pick<StatelessChatRequest, 'elementReference' | 'storeState'>,
-): ResolvedWhiteboardElementReference {
-  const reference = validateWhiteboardReference(body.elementReference);
-  const whiteboard = body.storeState.stage?.whiteboard?.[0];
+function selectedBoardElement(
+  reference: WhiteboardElementReference,
+  whiteboard?: Whiteboard | null,
+) {
   if (!whiteboard || whiteboard.id !== reference.whiteboardId) {
     throw new ElementReferenceValidationError(
       'The referenced whiteboard has changed or is unavailable; select it again.',
@@ -1602,11 +1622,20 @@ function resolveWhiteboardElementReference(
       'The referenced whiteboard element is missing or ambiguous; select it again.',
     );
   }
+  return matches[0];
+}
+
+function whiteboardElementEvidence(
+  reference: WhiteboardElementReference,
+  element: PPTElement,
+  lastSeq?: number,
+): ResolvedWhiteboardElementReference {
   const evidence: WhiteboardElementEvidence = {
-    ...projectElement(matches[0]),
+    ...projectElement(element),
     kind: 'whiteboard_element',
-    source: 'request_start_snapshot',
-    whiteboardId: whiteboard.id,
+    source: lastSeq === undefined ? 'request_start_snapshot' : 'runtime_store',
+    ...(lastSeq === undefined ? {} : { lastSeq }),
+    whiteboardId: reference.whiteboardId,
   };
   const hint = Array.from(shortContentHint(evidence)).slice(0, 240).join('');
   return {
@@ -1621,6 +1650,29 @@ function resolveWhiteboardElementReference(
   };
 }
 
+/** Check what the learner picked against their own durable board. An unrelated
+ * addition is fine, an edit/deletion of the selected object requires a new pick. */
+export async function resolveRuntimeWhiteboardReference(
+  reference: WhiteboardElementReference,
+  stageId: string | undefined,
+  service: WhiteboardReferenceReader,
+): Promise<ResolvedWhiteboardElementReference> {
+  const revision = reference.runtime;
+  const changed = () =>
+    new ElementReferenceValidationError(
+      'The selected whiteboard element has changed; select it again.',
+    );
+  if (!revision || revision.stageId !== stageId) throw changed();
+  const current = await service.readForReference(
+    revision.stageId,
+    revision.lastSeq,
+    reference.elementId,
+  );
+  if (!current || current.lastSeq === null) throw changed();
+  const element = selectedBoardElement(reference, current.whiteboard);
+  return whiteboardElementEvidence(reference, element, current.lastSeq);
+}
+
 export function resolveElementReference(
   body: Pick<StatelessChatRequest, 'elementReference' | 'storeState'>,
 ): ResolvedElementReference | undefined {
@@ -1629,7 +1681,15 @@ export function resolveElementReference(
   if (!reference || typeof reference !== 'object' || Array.isArray(reference)) {
     throw new ElementReferenceValidationError('elementReference must be an object');
   }
-  if (reference.kind === 'whiteboard_element') return resolveWhiteboardElementReference(body);
+  if (reference.kind === 'whiteboard_element') {
+    const pick = validateWhiteboardReference(reference);
+    if (pick.runtime)
+      throw new ElementReferenceValidationError('A live pick requires the owner’s whiteboard');
+    return whiteboardElementEvidence(
+      pick,
+      selectedBoardElement(pick, body.storeState.stage?.whiteboard?.[0]),
+    );
+  }
   if (reference.kind === 'slide_element') return resolveSlideElementReference(body);
   if (reference.kind === 'interactive_component') {
     return resolveInteractiveComponentReference(body);

@@ -560,7 +560,14 @@ async function settleWhiteboardMutation(
     try {
       await opts.send({
         type: 'whiteboard',
-        data: { kind: 'projection', stageId: opts.stageId, lastSeq: state.lastSeq },
+        data: {
+          kind: 'projection',
+          stageId: opts.stageId,
+          lastSeq: state.lastSeq,
+          ...(!replayed && payload.operation.kind === 'element_added'
+            ? { addedElementId: payload.operation.element.id }
+            : {}),
+        },
       });
     } catch {
       // Projection is best-effort and cannot change durable settlement.

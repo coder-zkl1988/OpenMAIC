@@ -113,10 +113,21 @@ export function createModelSettingsClient(fetchImpl: Fetch) {
 
   async function fetchView(): Promise<ModelSettingsState> {
     try {
-      const response = await fetchImpl(MODEL_SETTINGS_ENDPOINT, { cache: 'no-store' });
+      let response = await fetchImpl(MODEL_SETTINGS_ENDPOINT, { cache: 'no-store' });
+      let details: { code?: string; message?: string } | undefined;
+      if (!response.ok) {
+        details = await errorBody(response);
+        // The account owner seam clears an expired session cookie on this
+        // response. Retry once so the settings panel can continue as the
+        // anonymous owner without showing a transient auth error.
+        if (response.status === 401 && details.code === 'INVALID_CREDENTIAL') {
+          response = await fetchImpl(MODEL_SETTINGS_ENDPOINT, { cache: 'no-store' });
+          details = undefined;
+        }
+      }
       if (response.status === 404) return { phase: 'unavailable', view: null };
       if (!response.ok) {
-        const { message } = await errorBody(response);
+        const { message } = details ?? (await errorBody(response));
         return { phase: 'error', view: state.view, error: message ?? `HTTP ${response.status}` };
       }
       return { phase: 'ready', view: (await response.json()) as ModelSettingsView };

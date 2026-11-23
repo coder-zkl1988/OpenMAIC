@@ -204,6 +204,7 @@ export function buildChildPrompt(
     'Use actions only when the target element or whiteboard content is clear from context.',
     'Actions are silent. Pair them with short natural speech when helpful.',
     'If you emit a whiteboard action, you MUST also include a text item explaining the key point shown on the board.',
+    'Pair each visual step with one or two sentences before the next drawing. For a follow-up, explain the selected object and preserve the existing diagram when adding marks. Place new points at the actual intersections.',
     'Available actions for this turn:',
     getActionDescriptions(availableActions),
     buildSmartWhiteboardGuidelines(agent.role, availableActions),
@@ -238,6 +239,7 @@ export function buildNativeChildPrompt(
     ? [
         '',
         '# Native whiteboard behavior',
+        '- Teach one visual step at a time. Draw its mark, then explain it in one or two sentences before adding the next mark. When a learner points to an existing object, explain that object first and annotate nearby free space. Keep useful work visible. Derive plotted points from the curves or values you are explaining.',
         '- A `wb_read` visibility result of `closed` means the Browser whiteboard is currently hidden; it does not mean whiteboard tools are unavailable or durable drawing is blocked.',
         '- Before each model request, a fresh whiteboard state is appended as data at the end of the context; use it to track the current board. Read the board once before editing. For every mutation, copy `nextMutation.expectedLastSeq` exactly from the latest successful `wb_read` or mutation result; use `null` only when that value is `null`. Never guess a future sequence. Read again after `STALE_STATE` or an uncertain result, and otherwise when needed. The tail contains `whiteboard.lastSeq`, not a `nextMutation` receipt.',
         '- If the user explicitly requests a visible whiteboard drawing, call `wb_open` before the first mutation even when you have not observed the current visibility; then call `wb_read` and the required `wb_draw_*` tools. Do not wait for the user to ask you to open the whiteboard.',

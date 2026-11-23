@@ -145,6 +145,48 @@ function measurableRect(elementId: string, root?: HTMLElement | null): DOMRect |
   return rect;
 }
 
+// A diagonal line's bounding box can cover most of a graph. Hit the painted
+// path in screen coordinates, leaving a small tolerance for thin strokes.
+function hitsWhiteboardLine(
+  line: Extract<PPTElement, { type: 'line' }>,
+  root: HTMLElement,
+  x: number,
+  y: number,
+): boolean | undefined {
+  const path = rendererPaintNode(line.id, root)?.querySelector<SVGPathElement>('svg > path');
+  const transform = path?.getScreenCTM();
+  if (!path || !transform) return undefined;
+  if (!line.curve && !line.cubic && !line.broken && !line.broken2) {
+    const a = path.getPointAtLength(0).matrixTransform(transform);
+    const b = path.getPointAtLength(path.getTotalLength()).matrixTransform(transform);
+    const dx = b.x - a.x,
+      dy = b.y - a.y;
+    const t = Math.max(
+      0,
+      Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)),
+    );
+    return (
+      Math.hypot(x - a.x - t * dx, y - a.y - t * dy) <=
+      4 + (line.width * Math.hypot(transform.a, transform.b)) / 2
+    );
+  }
+  const inverse = transform.inverse();
+  const offsets = [
+    [0, 0],
+    [0, 4],
+    [0, -4],
+    [4, 0],
+    [-4, 0],
+    [3, 3],
+    [-3, 3],
+    [3, -3],
+    [-3, -3],
+  ];
+  return offsets.some(([dx, dy]) =>
+    path.isPointInStroke(new DOMPoint(x + dx, y + dy).matrixTransform(inverse)),
+  );
+}
+
 function sameOutlines(left: Outline[], right: Outline[]): boolean {
   return (
     left.length === right.length &&
@@ -317,6 +359,15 @@ export function ElementPickOverlay({
           .reverse()
           .filter((element) => {
             if (!CANONICAL_ELEMENT_TYPES.has(element.type)) return false;
+            if (element.type === 'line' && scopeRef?.current) {
+              const hit = hitsWhiteboardLine(
+                element,
+                scopeRef.current,
+                event.clientX,
+                event.clientY,
+              );
+              if (hit !== undefined) return hit;
+            }
             const rect = measurableRect(element.id, scopeRef?.current);
             return Boolean(
               rect &&

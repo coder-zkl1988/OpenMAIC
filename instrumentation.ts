@@ -335,6 +335,16 @@ async function validateBootConfiguration(): Promise<void> {
   const { resolveAssetPendingTtlMs } = await import('@/lib/persistence/asset-pending-ttl');
   runConfigurationCheck(resolveAssetPendingTtlMs);
 
+  // Account authentication is opt-in while its provider configuration and
+  // routes are being rolled out. When enabled, register it before the identity
+  // validator so invalid account cookies cannot fall through to anonymous work.
+  const { isAccountAuthEnabled } = await import('@/lib/server/account-auth/config');
+  if (isAccountAuthEnabled()) {
+    const { configureOwnerAuthentication } = await import('@/lib/server/identity');
+    const { accountSessionAuthMethod } = await import('@/lib/server/account-auth/owner-method');
+    configureOwnerAuthentication({ methods: [accountSessionAuthMethod] });
+  }
+
   // Owner identity, for the same reason and at the same moment. A malformed
   // PERSISTENCE_SHARED_OWNER_ID or single-user setting, the two together, or a
   // setting a host registration would ignore,

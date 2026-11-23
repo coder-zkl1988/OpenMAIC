@@ -133,11 +133,16 @@ export interface SettingsState {
    */
   agentSelectionIsUserSet: boolean;
   /**
-   * The user's preset selection while a course's own roster stands in for it
-   * (`restoreAgentSelection`). Empty when nothing is being kept. It returns for
-   * a course without a roster, and on the home page.
+   * The user's explicit preset classmates, parked while a course with its own
+   * (generated) classmates is open: that course is taught by its own
+   * classmates, and the preset choice comes back on the home page and in the
+   * next course without generated classmates. Empty: nothing is parked.
    */
-  presetAgentChoice: string[];
+  parkedPresetAgentIds: string[];
+  /** Always use the preset classmates, even in a course with its own classmates. */
+  presetAgentsInGeneratedCourses: boolean;
+  /** The classroom told the user once that a course's own classmates replaced their preset. */
+  ownClassmatesNoticeSeen: boolean;
 
   // Layout preferences (persisted via localStorage)
   sidebarCollapsed: boolean;
@@ -177,7 +182,15 @@ export interface SettingsState {
   /** Set (or clear, with `undefined`) the persisted voice pick for one agent. */
   setAgentVoiceOverride: (agentId: string, voice: AgentVoiceOverride | undefined) => void;
   setAgentSelectionIsUserSet: (isUserSet: boolean) => void;
-  setPresetAgentChoice: (ids: string[]) => void;
+  setParkedPresetAgentIds: (ids: string[]) => void;
+  setPresetAgentsInGeneratedCourses: (enabled: boolean) => void;
+  setOwnClassmatesNoticeSeen: (seen: boolean) => void;
+  /**
+   * Bring parked preset classmates back as the user's explicit selection (the
+   * home page, where new courses start; or "always use my preset classmates"
+   * in the classroom). A no-op when nothing is parked.
+   */
+  restoreParkedPresetAgents: () => void;
 
   // Layout actions
   setSidebarCollapsed: (collapsed: boolean) => void;
@@ -205,7 +218,9 @@ const PERSISTED_FIELDS = [
   'autoAgentCount',
   'agentVoiceOverrides',
   'agentSelectionIsUserSet',
-  'presetAgentChoice',
+  'parkedPresetAgentIds',
+  'presetAgentsInGeneratedCourses',
+  'ownClassmatesNoticeSeen',
   'sidebarCollapsed',
   'sidebarWidth',
   'chatAreaCollapsed',
@@ -291,7 +306,10 @@ export const useSettingsStore = create<SettingsState>()(
       autoAgentCount: 3,
       agentVoiceOverrides: {},
       agentSelectionIsUserSet: false,
-      presetAgentChoice: [],
+      // Blobs persisted before these fields pick them up through merge
+      parkedPresetAgentIds: [],
+      presetAgentsInGeneratedCourses: false,
+      ownClassmatesNoticeSeen: false,
 
       // Layout preferences
       sidebarCollapsed: true,
@@ -326,7 +344,23 @@ export const useSettingsStore = create<SettingsState>()(
           return { agentVoiceOverrides: next };
         }),
       setAgentSelectionIsUserSet: (isUserSet) => set({ agentSelectionIsUserSet: isUserSet }),
-      setPresetAgentChoice: (ids) => set({ presetAgentChoice: ids }),
+      setParkedPresetAgentIds: (ids) => set({ parkedPresetAgentIds: ids }),
+      setPresetAgentsInGeneratedCourses: (enabled) =>
+        set({ presetAgentsInGeneratedCourses: enabled }),
+      setOwnClassmatesNoticeSeen: (seen) => set({ ownClassmatesNoticeSeen: seen }),
+      restoreParkedPresetAgents: () =>
+        set((state) => {
+          const parked = Array.isArray(state.parkedPresetAgentIds)
+            ? state.parkedPresetAgentIds
+            : [];
+          if (parked.length === 0) return {};
+          return {
+            agentMode: 'preset' as const,
+            selectedAgentIds: [...parked],
+            agentSelectionIsUserSet: true,
+            parkedPresetAgentIds: [],
+          };
+        }),
 
       setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
       setSidebarWidth: (width) => set({ sidebarWidth: width }),

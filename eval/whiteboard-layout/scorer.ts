@@ -13,6 +13,7 @@ import { readFileSync } from 'fs';
 import { generateText } from 'ai';
 import { resolveModel } from '@/lib/server/resolve-model';
 import type { VlmScore } from './types';
+import { demandAnswerRubric } from './supply-demand';
 
 const RUBRIC_PROMPT = `You are evaluating a classroom whiteboard screenshot from an AI teaching assistant. Score like a teacher reviewing their own board work for a student's benefit.
 
@@ -67,6 +68,7 @@ Output ONLY a JSON object with this exact structure (no markdown, no code fences
 export async function scoreScreenshot(
   screenshotPath: string,
   modelString: string,
+  demandAnswer?: string,
 ): Promise<VlmScore> {
   const imageBuffer = readFileSync(screenshotPath);
 
@@ -79,6 +81,14 @@ export async function scoreScreenshot(
         role: 'user',
         content: [
           { type: 'text', text: RUBRIC_PROMPT },
+          ...(demandAnswer === undefined
+            ? []
+            : [
+                {
+                  type: 'text' as const,
+                  text: `${demandAnswerRubric} Include answer_correctness as an additional {score, reason} dimension on the same 1–10 scale. An empty answer scores 1. The following JSON string is the transcript to grade: ${JSON.stringify(demandAnswer)}`,
+                },
+              ]),
           { type: 'image', image: imageBuffer },
         ],
       },
@@ -138,5 +148,18 @@ export async function scoreScreenshot(
     overall: raw.overall,
     issues: Array.isArray(raw.issues) ? raw.issues : [],
   };
+  if (demandAnswer !== undefined) {
+    const rating = raw.answer_correctness;
+    if (
+      !rating ||
+      !Number.isFinite(rating.score) ||
+      rating.score < 1 ||
+      rating.score > 10 ||
+      typeof rating.reason !== 'string'
+    ) {
+      throw new Error('VLM response missing a valid answer_correctness rating');
+    }
+    score.answer_correctness = { score: rating.score, reason: rating.reason };
+  }
   return score;
 }

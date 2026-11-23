@@ -1,7 +1,56 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { StreamBuffer } from '@/lib/buffer/stream-buffer';
 
 describe('StreamBuffer Pi wrap-up ordering', () => {
+  it('pauses a native board step behind the speaker and cancels pending steps on shutdown', async () => {
+    vi.useFakeTimers();
+    const played: string[] = [];
+    let drawingSignal: AbortSignal | undefined;
+    const buffer = new StreamBuffer(
+      {
+        onAgentStart() {},
+        onAgentEnd() {},
+        onActionReady() {},
+        onLiveSpeech() {},
+        onSpeechProgress() {},
+        onThinking() {},
+        onCueUser() {},
+        onDone() {},
+        onError() {},
+        onTextReveal(_messageId, _part, text, done) {
+          if (done) played.push(text);
+        },
+      },
+      { tickMs: 1, actionDelayMs: 0, postTextDelayMs: 0 },
+    );
+    try {
+      buffer.pushText('m', 'Why');
+      buffer.pushWhiteboardStep((signal) => {
+        drawingSignal = signal;
+        played.push('mark');
+        return new Promise<void>((resolve) =>
+          signal.addEventListener('abort', () => resolve(), { once: true }),
+        );
+      });
+      buffer.pushWhiteboardStep(() => {
+        played.push('later');
+      });
+      buffer.start();
+      buffer.pause();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(played).toEqual([]);
+      buffer.resume();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(played).toEqual(['Why', 'mark']);
+      buffer.shutdown();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(drawingSignal?.aborted).toBe(true);
+      expect(played).toEqual(['Why', 'mark']);
+    } finally {
+      buffer.shutdown();
+      vi.useRealTimers();
+    }
+  });
   it.each(['drain', 'flush'] as const)(
     'propagates cue prompt/options after the last visible turn via %s',
     async (mode) => {

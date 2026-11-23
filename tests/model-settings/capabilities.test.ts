@@ -170,6 +170,28 @@ describe('loadModelCapabilities', () => {
     const client = createModelSettingsClient(async () => new Response('', { status: 404 }));
     expect((await loadModelCapabilities(client)).known).toBe(false);
   });
+
+  it('retries after an invalid owner credential is cleared', async () => {
+    const view = modelSettingsViewFor({ llm: { registryId: 'openai', modelId: 'm' } });
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: { code: 'INVALID_CREDENTIAL', message: 'invalid owner credential' },
+          }),
+          { status: 401 },
+        ),
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify(view), { status: 200 }));
+    const client = createModelSettingsClient(fetch);
+
+    const state = await client.load();
+
+    expect(state.phase).toBe('ready');
+    expect(state.view).toEqual(view);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('speech synthesis from the tts slot', () => {

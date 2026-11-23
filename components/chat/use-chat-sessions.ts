@@ -42,6 +42,7 @@ import type { CleanupSource } from '@/lib/playback/auto-resume';
 import { nanoid } from 'nanoid';
 import { isWhiteboardReferenceAvailable } from '@/lib/whiteboard/element-reference';
 import { refreshWhiteboardRuntimeProjection } from '@/lib/whiteboard/runtime/browser-projection';
+import { trackWhiteboardFirstStroke } from '@/lib/whiteboard/first-stroke';
 
 const log = createLogger('ChatSessions');
 const SOFT_CLOSE_TIMEOUT_MS = 15_000;
@@ -249,6 +250,7 @@ type StatelessStreamConsumerFactory = (
   sessionId: string,
   controller: AbortController,
   sessionType: SessionType,
+  requestStartedAt?: number,
 ) => {
   onEvent: (event: StatelessEvent) => void;
   onIterationEnd: () => Promise<{
@@ -397,7 +399,7 @@ export async function runPiSingleRequest(
   t: (key: string) => string,
   onResponseAccepted?: (response: Response) => void,
 ): Promise<void> {
-  const consumer = createConsumer(sessionId, controller, sessionType);
+  const consumer = createConsumer(sessionId, controller, sessionType, performance.now());
   // Every send re-samples the current Scene, including a follow-up with no reference.
   const interactiveState = await sampleInteractiveState(
     requestTemplate.storeState,
@@ -407,7 +409,8 @@ export async function runPiSingleRequest(
   const reference = requestTemplate.elementReference;
   if (reference?.kind === 'whiteboard_element') {
     const canvas = useCanvasStore.getState();
-    // Check the snapshot POSTed below; a runtime projection disables referencing.
+    // Check the displayed authority again after sampling the scene. The server
+    // also verifies a live pick against this owner's board before accepting it.
     if (
       canvas.whiteboardClearing ||
       !isWhiteboardReferenceAvailable(
@@ -548,10 +551,10 @@ export async function respondToWhiteboardVisibilityQuery(
   }
 }
 
-export function consumePiWhiteboardEvent(
+export async function consumePiWhiteboardEvent(
   data: Extract<StatelessEvent, { type: 'whiteboard' }>['data'],
   signal: AbortSignal,
-): void {
+): Promise<void> {
   if (signal.aborted || useStageStore.getState().stage?.id !== data.stageId) return;
   if (data.kind === 'visibility_query') {
     void respondToWhiteboardVisibilityQuery(data, signal).catch((error) => {
@@ -560,7 +563,7 @@ export function consumePiWhiteboardEvent(
     return;
   }
   if (data.kind === 'projection') {
-    void refreshWhiteboardRuntimeProjection(data.stageId, data.lastSeq);
+    await refreshWhiteboardRuntimeProjection(data.stageId, data.lastSeq, signal);
     return;
   }
   const canvas = useCanvasStore.getState();
@@ -958,7 +961,11 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
    * Returns the buffer instance (also stored in buffersRef).
    */
   const createBufferForSession = useCallback(
-    (sessionId: string, type?: SessionType): StreamBuffer => {
+    (
+      sessionId: string,
+      type?: SessionType,
+      firstStroke?: ReturnType<typeof trackWhiteboardFirstStroke>,
+    ): StreamBuffer => {
       // Dispose previous buffer if any
       // Shutdown (not dispose) — avoids stale onLiveSpeech(null,null) callback
       const prev = buffersRef.current.get(sessionId);
@@ -1085,9 +1092,21 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
                 type: data.actionName,
                 ...data.params,
               } as Action;
+              const drawing = firstStroke && data.actionName.startsWith('wb_draw_');
+              const before = drawing
+                ? useStageStore.getState().stage?.whiteboard?.[0]?.elements
+                : undefined;
               const execution = actionEngine.execute(action, { signal });
               if (shouldAwaitPresentationAction(data.actionName)) {
                 await execution;
+                if (drawing) {
+                  const added = useStageStore
+                    .getState()
+                    .stage?.whiteboard?.[0]?.elements.find(
+                      (e) => !before?.some((old) => old.id === e.id),
+                    );
+                  if (added) firstStroke.present(added.id, signal);
+                }
               } else {
                 void execution.catch((err) => log.warn('[Buffer] Action execution error:', err));
               }
@@ -1185,20 +1204,40 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
   );
 
   const createStatelessStreamConsumer = useCallback(
-    (sessionId: string, controller: AbortController, sessionType: SessionType) => {
+    (
+      sessionId: string,
+      controller: AbortController,
+      sessionType: SessionType,
+      requestStartedAt?: number,
+    ) => {
       let currentBuffer: StreamBuffer | null = null;
       let currentMessageId: string | null = null;
+      const firstStroke = trackWhiteboardFirstStroke(requestStartedAt);
 
       const onEvent = (event: StatelessEvent) => {
-        if (event.type === 'whiteboard') {
-          consumePiWhiteboardEvent(event.data, controller.signal);
+        if (event.type === 'whiteboard' && event.data.kind === 'visibility_query') {
+          void consumePiWhiteboardEvent(event.data, controller.signal);
           return;
         }
         if (!currentBuffer) {
-          currentBuffer = createBufferForSession(sessionId, sessionType);
+          currentBuffer = createBufferForSession(sessionId, sessionType, firstStroke);
         }
 
         switch (event.type) {
+          case 'whiteboard': {
+            const data = event.data;
+            if (controller.signal.aborted || useStageStore.getState().stage?.id !== data.stageId)
+              break;
+            const added = data.kind === 'projection' ? data.addedElementId : undefined;
+            if (added) firstStroke.receive();
+            currentBuffer.pushWhiteboardStep(async (bufferSignal) => {
+              const signal = AbortSignal.any([controller.signal, bufferSignal]);
+              await consumePiWhiteboardEvent(data, signal);
+              if (added && useCanvasStore.getState().whiteboardOpen)
+                firstStroke.present(added, signal);
+            });
+            break;
+          }
           case 'agent_start': {
             const { messageId, agentId, agentName, agentAvatar, agentColor } = event.data;
             currentMessageId = messageId;
@@ -1228,6 +1267,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
             const targetId = event.data.messageId ?? currentMessageId;
             if (!targetId) break;
             if (controller.signal.aborted) break;
+            if (event.data.actionName.startsWith('wb_draw_')) firstStroke.receive();
             currentBuffer.pushAction({
               actionId: event.data.actionId,
               actionName: event.data.actionName,

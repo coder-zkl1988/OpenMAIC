@@ -105,6 +105,8 @@ export type AuthOutcome =
       readonly ok: false;
       readonly status: 401;
       readonly code: 'INVALID_CREDENTIAL';
+      /** Cookies for credentials that are known to be invalid. */
+      readonly clearCookies?: readonly string[];
     };
 
 /** The parts of an incoming request a method may read. */
@@ -156,6 +158,8 @@ export type OwnerAuthMethodResult =
       readonly status: 'invalid';
       /** For server logs only; never sent to the client. */
       readonly reason?: string;
+      /** Cookies for the invalid credential, sent with the 401 refusal. */
+      readonly clearCookies?: readonly string[];
     };
 
 /**

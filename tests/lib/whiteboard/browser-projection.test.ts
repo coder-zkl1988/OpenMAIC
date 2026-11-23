@@ -91,6 +91,18 @@ describe('Browser RuntimeStore whiteboard projection', () => {
     expect(useCanvasStore.getState().runtimeWhiteboardProjection).toBeNull();
   });
 
+  it('reads only the announced revision and drops a late read after the turn is interrupted', async () => {
+    const pending = deferred<ReturnType<typeof runtimeState>>();
+    mocks.read.mockReturnValue(pending.promise);
+    const controller = new AbortController();
+    const refresh = refreshWhiteboardRuntimeProjection('stage-1', 1, controller.signal);
+    expect(mocks.read).toHaveBeenCalledWith('stage-1', 1);
+    controller.abort();
+    pending.resolve(runtimeState(1, 'interrupted'));
+    await expect(refresh).resolves.toBe(false);
+    expect(useCanvasStore.getState().runtimeWhiteboardProjection).toBeNull();
+  });
+
   it('does not apply a projection below the sequence announced by the commit event', async () => {
     mocks.read.mockResolvedValue(runtimeState(2, 'replica lag'));
 

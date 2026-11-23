@@ -1,4 +1,5 @@
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
+import { resolveRuntimeWhiteboardReference } from '@/lib/chat/pi/element-reference';
 import type { PPTElement, Whiteboard } from '@openmaic/dsl';
 import {
   BrowserRuntimeStore,
@@ -132,6 +133,66 @@ function service(store: RuntimeStore, learnerKey = 'learner-1') {
 }
 
 describe('whiteboard RuntimeStore service', () => {
+  it('resolves the learner’s picked revision across unrelated draws and rejects edited, deleted or foreign picks', async () => {
+    const store = runtimeStore();
+    const runtime = service(store);
+    const stageId = 'stage-1';
+    const first = await runtime.append({
+      stageId,
+      expectedLastSeq: null,
+      payload: elementPayload('first', codeElement()),
+    });
+    const pick = {
+      kind: 'whiteboard_element' as const,
+      whiteboardId: first.state.whiteboard!.id,
+      elementId: 'code-1',
+      runtime: { stageId, lastSeq: 0 },
+    };
+    await runtime.append({ stageId, expectedLastSeq: 0, payload: elementPayload('second') });
+    expect((await runtime.read(stageId, 0)).whiteboard?.elements.map((e) => e.id)).toEqual([
+      'code-1',
+    ]);
+    expect(
+      (await resolveRuntimeWhiteboardReference(pick, stageId, runtime)).evidence,
+    ).toMatchObject({ source: 'runtime_store', lastSeq: 1, elementType: 'code' });
+    await expect(
+      resolveRuntimeWhiteboardReference(pick, stageId, service(store, 'other')),
+    ).rejects.toThrow();
+    await expect(resolveRuntimeWhiteboardReference(pick, 'other-stage', runtime)).rejects.toThrow();
+    await expect(
+      resolveRuntimeWhiteboardReference(
+        { ...pick, runtime: { stageId, lastSeq: 6 } },
+        stageId,
+        runtime,
+      ),
+    ).rejects.toThrow();
+    await runtime.append({
+      stageId,
+      expectedLastSeq: 1,
+      payload: operationPayload('edit', {
+        kind: 'code_lines_edited',
+        elementId: 'code-1',
+        edit: {
+          kind: 'replace_lines',
+          lineIds: ['L1'],
+          lines: [{ id: 'replacement', content: 'edited' }],
+        },
+      }),
+    });
+    await expect(resolveRuntimeWhiteboardReference(pick, stageId, runtime)).rejects.toThrow();
+    await runtime.append({
+      stageId,
+      expectedLastSeq: 2,
+      payload: operationPayload('clear', { kind: 'elements_cleared' }),
+    });
+    await expect(resolveRuntimeWhiteboardReference(pick, stageId, runtime)).rejects.toThrow();
+    await runtime.append({
+      stageId,
+      expectedLastSeq: 3,
+      payload: elementPayload('recreated', codeElement()),
+    });
+    await expect(resolveRuntimeWhiteboardReference(pick, stageId, runtime)).rejects.toThrow();
+  });
   it('creates one deterministic session and commits through required CAS', async () => {
     const store = runtimeStore();
     const runtime = service(store);

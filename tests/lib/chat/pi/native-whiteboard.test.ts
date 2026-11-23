@@ -321,7 +321,12 @@ describe('Native RuntimeStore whiteboard tools', () => {
     });
     expect(send).toHaveBeenCalledWith({
       type: 'whiteboard',
-      data: { kind: 'projection', stageId: 'stage-1', lastSeq: 0 },
+      data: {
+        kind: 'projection',
+        stageId: 'stage-1',
+        lastSeq: 0,
+        addedElementId: expect.stringMatching(/^native-wb-element:/),
+      },
     });
     expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'action' }));
     expect(result).toMatchObject({
@@ -2104,7 +2109,12 @@ describe('Native whiteboard rotation and custom geometry', () => {
       });
     expect(send).toHaveBeenCalledExactlyOnceWith({
       type: 'whiteboard',
-      data: { kind: 'projection', stageId: 'stage-1', lastSeq: 0 },
+      data: {
+        kind: 'projection',
+        stageId: 'stage-1',
+        lastSeq: 0,
+        addedElementId: expect.stringMatching(/^native-wb-element:/),
+      },
     });
   });
 

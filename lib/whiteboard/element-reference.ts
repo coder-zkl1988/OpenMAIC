@@ -22,7 +22,12 @@ export function isWhiteboardReferenceAvailable(
 ): boolean {
   const { source, whiteboard } = getDisplayedWhiteboard(stage, projection);
   return (
-    source === 'stage_snapshot' &&
+    (reference.runtime
+      ? source === 'runtime_store' &&
+        reference.runtime.stageId === stage?.id &&
+        projection?.lastSeq != null &&
+        projection.lastSeq >= reference.runtime.lastSeq
+      : source === 'stage_snapshot') &&
     whiteboard?.id === reference.whiteboardId &&
     whiteboard.elements.filter((element) => element.id === reference.elementId).length === 1
   );

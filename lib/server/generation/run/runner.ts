@@ -25,6 +25,7 @@ import {
   confirmDueGenerationRunOutlines,
   heartbeatGenerationRun,
   keepGenerationRunAssetsAlive,
+  reapExpiredGenerationRunReservations,
   readGenerationRunState,
   releaseGenerationRunLease,
   refuseGenerationRunExecution,
@@ -204,6 +205,16 @@ export function startGenerationRunner(
   );
   keepAliveTimer.unref?.();
   keepAlive();
+  const reapExpiredReservations = () =>
+    void reapExpiredGenerationRunReservations().catch((error) =>
+      log.warn('expired generation reservation reap failed', error),
+    );
+  const reservationReaperTimer = setInterval(
+    reapExpiredReservations,
+    Math.max(1000, Math.min(config.compactionIntervalMs, 60 * 60 * 1000)),
+  );
+  reservationReaperTimer.unref?.();
+  reapExpiredReservations();
   void scan();
   log.info(
     `generation runner ${workerId} started (scan=${config.scanIntervalMs}ms, ` +
@@ -220,6 +231,7 @@ export function startGenerationRunner(
       clearInterval(timer);
       clearInterval(sweepTimer);
       clearInterval(keepAliveTimer);
+      clearInterval(reservationReaperTimer);
       for (const execution of running.values()) execution.abort.abort();
       const deadline = Date.now() + (stopOptions?.timeoutMs ?? 15_000);
       // A scan in flight may still be handing back a claim it just took.

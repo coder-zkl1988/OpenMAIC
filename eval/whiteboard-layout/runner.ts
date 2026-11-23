@@ -6,6 +6,9 @@ import type { EvalScenario, ScenarioRunResult, CheckpointResult, EvalReport } fr
 import type { Action } from '@/lib/types/action';
 import type { DirectorState, StatelessEvent } from '@/lib/types/chat';
 import { EvalStateManager } from './state-manager';
+import { openEvalBoard } from './native-board';
+import { evaluateSupplyDemand } from './supply-demand';
+import type { FoldedWhiteboardRuntimeState } from '@/lib/whiteboard/runtime/types';
 import { initCapture, captureWhiteboard, closeCapture } from './capture';
 import { scoreScreenshot } from './scorer';
 import { generateReport } from './reporter';
@@ -154,7 +157,23 @@ export async function runScenario(
   const scenarioDir = join(runDir, scenario.id);
   mkdirSync(scenarioDir, { recursive: true });
 
-  const stateManager = new EvalStateManager(scenario.initialStoreState);
+  const initial = scenario.initialStoreState;
+  const stageId = `eval-${crypto.randomUUID()}`;
+  const stateManager = new EvalStateManager({
+    ...initial,
+    stage: {
+      name: scenario.name,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      ...initial.stage,
+      id: stageId,
+    },
+    scenes: initial.scenes.map((scene) => ({ ...scene, stageId })),
+  });
+  let native: Awaited<ReturnType<typeof openEvalBoard>> | undefined;
+  let nativeState: FoldedWhiteboardRuntimeState | undefined;
+  let nativeOpen: boolean | undefined;
+  let nativeMode = false;
   const messages: Array<{
     role: string;
     content: string;
@@ -165,12 +184,16 @@ export async function runScenario(
   // Per-turn wall-clock latency around the Pi request. Used to compare cost
   // when toggling EVAL_ENABLE_THINKING.
   const turnDurationsMs: number[] = [];
+  const firstDrawEventMs: (number | null)[] = [];
 
   // Carried from each turn's done event into the next request, as the app
   // does within a session; starts empty for every scenario run.
   let directorState: DirectorState | undefined;
 
   try {
+    native = await openEvalBoard(config.baseUrl, stageId);
+    const seedBoard = stateManager.getStoreState().stage?.whiteboard?.[0];
+    if (seedBoard) nativeState = await native.seed(seedBoard);
     for (let turnIdx = 0; turnIdx < scenario.turns.length; turnIdx++) {
       const turn = scenario.turns[turnIdx];
       console.log(`    Turn ${turnIdx + 1}: "${turn.userMessage.slice(0, 50)}..."`);
@@ -187,6 +210,8 @@ export async function runScenario(
       // messageId of each agent_start and sealed into its own history message
       // at agent_end.
       const turnStartMs = Date.now();
+      let drawMs: number | null = null;
+      let answer = '';
       // Serial action queue: `wb_*` actions must apply in emission order because
       // ActionEngine.ensureWhiteboardOpen() awaits an internal delay on first
       // call, which would let later actions race ahead and insert elements
@@ -195,13 +220,36 @@ export async function runScenario(
       let actionChain: Promise<void> = Promise.resolve();
       const request = new AbortController();
       try {
+        const snapshot = stateManager.getStoreState();
+        const referenceBoard = nativeState?.whiteboard;
+        if (
+          turn.referenceElementId &&
+          (!referenceBoard ||
+            !referenceBoard.elements.some((e) => e.id === turn.referenceElementId))
+        ) {
+          throw new Error('The requested eval reference is absent from the board');
+        }
         const response = await fetch(`${config.baseUrl}/api/chat/pi`, {
           method: 'POST',
           signal: request.signal,
-          headers: { 'Content-Type': 'application/json' },
+          headers: { ...native.headers, 'Content-Type': 'application/json' },
           body: JSON.stringify({
             messages,
-            storeState: stateManager.getStoreState(),
+            storeState: {
+              ...snapshot,
+              whiteboardOpen:
+                nativeOpen ?? (turn.referenceElementId ? true : snapshot.whiteboardOpen),
+            },
+            ...(turn.referenceElementId && referenceBoard
+              ? {
+                  elementReference: {
+                    kind: 'whiteboard_element',
+                    whiteboardId: referenceBoard.id,
+                    elementId: turn.referenceElementId,
+                    runtime: { stageId, lastSeq: nativeState!.lastSeq },
+                  },
+                }
+              : {}),
             // The app enables whiteboard tools for in-class requests; without
             // this flag Pi offers only spotlight/laser and the board stays empty.
             config: { ...scenario.config, piEnableWhiteboardTools: true },
@@ -229,6 +277,7 @@ export async function runScenario(
           draft.sealed = true;
           if (draft.textParts.length === 0 && draft.actionParts.length === 0) return;
           const text = draft.textParts.join('');
+          if (text) answer += (answer ? '\n' : '') + text;
           const parts: unknown[] = text ? [{ type: 'text', text }] : [];
           for (const ap of draft.actionParts) {
             parts.push({ ...ap, state: 'result', output: { success: true } });
@@ -263,6 +312,8 @@ export async function runScenario(
               break;
 
             case 'action': {
+              if (event.data.actionName.startsWith('wb_draw_')) drawMs ??= Date.now() - turnStartMs;
+              if (event.data.actionName.startsWith('wb_')) nativeState = undefined;
               const action: Action = {
                 id: event.data.actionId,
                 type: event.data.actionName,
@@ -285,13 +336,25 @@ export async function runScenario(
               break;
             }
 
-            case 'whiteboard':
-              // Only the native child runtime emits these; its board lives in the
-              // server RuntimeStore, which this harness cannot observe. Not seeing
-              // one does not prove the server runs the legacy child.
-              throw new Error(
-                'Server emitted a native whiteboard event; run the eval against a server with the legacy child runtime',
-              );
+            case 'whiteboard': {
+              const data = event.data;
+              nativeMode = true;
+              if (data.stageId !== stageId)
+                throw new Error('Received a native whiteboard event for a different stage');
+              if (data.kind === 'visibility_query') {
+                await native.reply(
+                  data.queryId,
+                  nativeOpen ?? (turn.referenceElementId ? true : snapshot.whiteboardOpen),
+                  request.signal,
+                );
+              } else if (data.kind === 'projection') {
+                if (data.addedElementId) drawMs ??= Date.now() - turnStartMs;
+                nativeState = await native.read(data.lastSeq);
+              } else {
+                nativeOpen = data.kind === 'open';
+              }
+              break;
+            }
 
             case 'done':
               done = event.data;
@@ -324,6 +387,7 @@ export async function runScenario(
       }
       const turnDurationMs = Date.now() - turnStartMs;
       turnDurationsMs.push(turnDurationMs);
+      firstDrawEventMs.push(drawMs);
       console.log(
         `      [timing] turn ${turnIdx + 1} ran in ${(turnDurationMs / 1000).toFixed(1)}s`,
       );
@@ -333,31 +397,67 @@ export async function runScenario(
       const isCheckpoint = turn.checkpoint || isLastTurn;
 
       if (isCheckpoint) {
-        const elements = stateManager.getWhiteboardElements();
+        const elements =
+          nativeMode && nativeState
+            ? (nativeState.whiteboard?.elements ?? [])
+            : stateManager.getWhiteboardElements();
         const screenshotFilename = `run${runIndex}_turn${turnIdx}.png`;
         const screenshotPath = await captureWhiteboard(elements, scenarioDir, screenshotFilename);
         console.log(`    Captured: ${screenshotFilename} (${elements.length} elements)`);
 
+        const checkpoint: CheckpointResult = {
+          turnIndex: turnIdx,
+          screenshotPath,
+          elements,
+          score: null,
+        };
+        if (turn.supplyDemandCheck) {
+          checkpoint.answer = answer;
+          checkpoint.supplyDemand = evaluateSupplyDemand(
+            initial.whiteboardElements ?? [],
+            elements,
+          );
+        }
         try {
-          const score = await scoreScreenshot(screenshotPath, config.scorerModel);
+          const score = await scoreScreenshot(
+            screenshotPath,
+            config.scorerModel,
+            checkpoint.answer,
+          );
           console.log(`    Score: overall=${score.overall}, overlap=${score.overlap.score}`);
-          checkpoints.push({ turnIndex: turnIdx, screenshotPath, score, elements });
+          checkpoint.score = score;
         } catch (scoreErr) {
           const msg = scoreErr instanceof Error ? scoreErr.message : String(scoreErr);
           console.error(`    Score error (continuing): ${msg.slice(0, 120)}`);
-          checkpoints.push({ turnIndex: turnIdx, screenshotPath, score: null, elements });
         }
+        checkpoints.push(checkpoint);
       }
     }
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     console.error(`    Error: ${msg}`);
-    return { scenarioId: scenario.id, runIndex, model, checkpoints, turnDurationsMs, error: msg };
+    return {
+      scenarioId: scenario.id,
+      runIndex,
+      model,
+      checkpoints,
+      turnDurationsMs,
+      firstDrawEventMs,
+      error: msg,
+    };
   } finally {
     stateManager.dispose();
+    await native?.dispose().catch((e) => console.warn('Eval runtime cleanup failed:', e.message));
   }
 
-  return { scenarioId: scenario.id, runIndex, model, checkpoints, turnDurationsMs };
+  return {
+    scenarioId: scenario.id,
+    runIndex,
+    model,
+    checkpoints,
+    turnDurationsMs,
+    firstDrawEventMs,
+  };
 }
 
 // ==================== Rescore Mode ====================
@@ -382,7 +482,7 @@ async function rescoreRun(runDir: string, scorerModel: string) {
       console.log(`  Rescoring: ${pngPath}`);
 
       try {
-        const score = await scoreScreenshot(pngPath, scorerModel);
+        const score = await scoreScreenshot(pngPath, scorerModel, oldCp.answer);
         console.log(`    Score: overall=${score.overall}, overlap=${score.overlap.score}`);
         checkpoints.push({ ...oldCp, score });
       } catch (scoreErr) {

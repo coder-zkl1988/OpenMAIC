@@ -116,6 +116,14 @@ export function generateReport(
         lines.push(`- Score: (scoring failed)`);
       }
       lines.push(`- Screenshot: ${lastCp.screenshotPath}`);
+      if (lastCp.supplyDemand) {
+        lines.push(`- Original diagram preserved: ${lastCp.supplyDemand.originalBoardPreserved}`);
+        lines.push(`- New equilibrium at the intersection: ${lastCp.supplyDemand.equilibriumOnIntersection} (distance in board units: ${lastCp.supplyDemand.errorInBoardUnits ?? 'no single marker'})`);
+        lines.push(`- Spoken answer correctness: ${lastCp.score?.answer_correctness?.score ?? 'unscored'} / 10`);
+      }
+      if (scenario.firstDrawEventMs?.length) {
+        lines.push(`- First draw event per turn (ms): ${scenario.firstDrawEventMs.map(ms => ms ?? 'none').join(', ')}`);
+      }
     }
     lines.push('');
   }

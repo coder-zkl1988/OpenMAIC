@@ -1025,6 +1025,72 @@ describe('PPT element reference Route → Director → real call_agent L2', () =
     },
   );
 
+  it('passes the owner’s durable selection to the teacher and rejects the same pick from another browser', async () => {
+    vi.stubEnv('DATABASE_URL', 'postgres://element-reference-test/openmaic');
+    const { BrowserRuntimeStore } = await import('@openmaic/storage');
+    const { IDBFactory, IDBKeyRange } = await import('fake-indexeddb');
+    vi.stubGlobal('IDBKeyRange', IDBKeyRange);
+    const { APP_RUNTIME_PAYLOAD_VALIDATORS } = await import('@/lib/runtime/payload-validators');
+    const { createWhiteboardRuntimeService } = await import('@/lib/whiteboard/runtime/store');
+    const store = new BrowserRuntimeStore({
+      indexedDB: new IDBFactory(),
+      payloadValidators: APP_RUNTIME_PAYLOAD_VALIDATORS,
+    });
+    mocks.persistenceProvider.mockResolvedValue({
+      runtimeStore: store,
+      pool: { query: async () => ({ rows: [] }) },
+    });
+    const owner = '88888888-8888-4888-8888-888888888888';
+    const live = createWhiteboardRuntimeService({
+      store,
+      resolveLearnerKey: () => `anon:${owner}`,
+    });
+    const stageId = 'stage-1';
+    const body = whiteboardBody();
+    const element = {
+      ...body.storeState.stage.whiteboard[0].elements[0],
+      content: '<p>Durable learner fact.</p>',
+    };
+    const { state } = await live.append({
+      stageId,
+      expectedLastSeq: null,
+      payload: {
+        payloadVersion: 1,
+        operationId: 'add',
+        operation: {
+          kind: 'element_added',
+          element: element as import('@openmaic/dsl').PPTElement,
+        },
+      },
+    });
+    const request = {
+      ...body,
+      elementReference: {
+        ...body.elementReference,
+        whiteboardId: state.whiteboard!.id,
+        runtime: { stageId, lastSeq: 0 },
+      },
+    };
+    const { POST } = await import('@/app/api/chat/pi/route');
+    try {
+      const denied = await POST(
+        makeRequest(request, { cookie: 'anonymous_id=77777777-7777-4777-8777-777777777777' }),
+      );
+      expect(denied.status).toBe(400);
+      expect((await denied.json()).reason).toBe('whiteboard_reference_changed');
+      expect(mocks.resolveModel).not.toHaveBeenCalled();
+      installAgentShell('Answer from the live board.');
+      const response = await POST(makeRequest(request, { cookie: `anonymous_id=${owner}` }));
+      await response.text();
+      expect(response.status).toBe(200);
+      expect(response.headers.get('X-OpenMAIC-Element-Reference-Accepted')).toBe('1');
+      expect(mocks.legacyChildPrompts.join('\n')).toContain('Durable learner fact.');
+      expect(mocks.legacyChildPrompts.join('\n')).toContain('runtime_store');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('resolves the request snapshot without accessing persistence even with a database', async () => {
     vi.stubEnv('DATABASE_URL', 'postgres://element-reference-test/openmaic');
     installAgentShell('Snapshot answer.');

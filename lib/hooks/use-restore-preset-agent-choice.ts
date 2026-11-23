@@ -9,14 +9,10 @@ import { useSettingsStore } from '@/lib/store/settings';
  * only where the AgentBar happens to be mounted.
  */
 export function useRestorePresetAgentChoice(): void {
-  const presetAgentChoice = useSettingsStore((s) => s.presetAgentChoice);
+  const parkedPresetAgentIds = useSettingsStore((s) => s.parkedPresetAgentIds);
 
   useEffect(() => {
-    if (presetAgentChoice.length === 0) return;
-    const settings = useSettingsStore.getState();
-    settings.setAgentMode('preset');
-    settings.setSelectedAgentIds(presetAgentChoice);
-    settings.setAgentSelectionIsUserSet(true);
-    settings.setPresetAgentChoice([]);
-  }, [presetAgentChoice]);
+    if (parkedPresetAgentIds.length === 0) return;
+    useSettingsStore.getState().restoreParkedPresetAgents();
+  }, [parkedPresetAgentIds]);
 }

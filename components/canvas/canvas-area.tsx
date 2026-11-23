@@ -135,6 +135,7 @@ export function CanvasArea({
           <div className="absolute inset-0 z-[110] pointer-events-none">
             <SceneProvider>
               <Whiteboard
+                isLiveSession={isLiveSession}
                 isOpen={whiteboardOpen}
                 onClose={onWhiteboardClose}
                 elementPickActive={elementPickActive && whiteboardOpen}

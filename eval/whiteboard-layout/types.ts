@@ -6,6 +6,8 @@ import type { Stage, Scene } from '@/lib/types/stage';
 export interface EvalTurn {
   userMessage: string;
   checkpoint?: boolean;
+  referenceElementId?: string;
+  supplyDemandCheck?: boolean;
 }
 
 export interface EvalScenario {
@@ -36,6 +38,7 @@ export interface DimensionScore {
 }
 
 export interface VlmScore {
+  answer_correctness?: DimensionScore;
   readability: DimensionScore;
   overlap: DimensionScore;
   rendering_correctness: DimensionScore;
@@ -53,6 +56,12 @@ export interface CheckpointResult {
   /** null when VLM scoring failed — screenshot is still preserved. */
   score: VlmScore | null;
   elements: PPTElement[];
+  answer?: string;
+  supplyDemand?: {
+    originalBoardPreserved: boolean;
+    equilibriumOnIntersection: boolean;
+    errorInBoardUnits: number | null;
+  };
 }
 
 export interface ScenarioRunResult {
@@ -62,6 +71,7 @@ export interface ScenarioRunResult {
   checkpoints: CheckpointResult[];
   /** Per-turn wall-clock latency (ms) of the Pi request, from send until its actions settle. */
   turnDurationsMs?: number[];
+  firstDrawEventMs?: (number | null)[];
   error?: string;
 }
 

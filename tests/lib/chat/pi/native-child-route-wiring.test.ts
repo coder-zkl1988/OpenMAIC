@@ -670,7 +670,12 @@ describe('PR2 Native Child route production wiring', () => {
     });
     expect(events).toContainEqual({
       type: 'whiteboard',
-      data: { kind: 'projection', stageId: 'stage-1', lastSeq: 0 },
+      data: {
+        kind: 'projection',
+        stageId: 'stage-1',
+        lastSeq: 0,
+        addedElementId: expect.stringMatching(/^native-wb-element:/),
+      },
     });
     expect(
       events.some((event) => event.type === 'action' && event.data?.actionName === 'wb_draw_text'),
@@ -845,7 +850,12 @@ describe('PR2 Native Child route production wiring', () => {
     ).toEqual([
       {
         type: 'whiteboard',
-        data: { kind: 'projection', stageId: 'stage-1', lastSeq: 0 },
+        data: {
+          kind: 'projection',
+          stageId: 'stage-1',
+          lastSeq: 0,
+          addedElementId: expect.stringMatching(/^native-wb-element:/),
+        },
       },
       {
         type: 'whiteboard',

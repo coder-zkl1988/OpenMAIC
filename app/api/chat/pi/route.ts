@@ -43,6 +43,8 @@ import {
   ELEMENT_REFERENCE_ACCEPTED_HEADER,
   ElementReferenceValidationError,
   resolveElementReference,
+  resolveRuntimeWhiteboardReference,
+  validateWhiteboardReference,
 } from '@/lib/chat/pi/element-reference';
 
 const log = createLogger('Pi Chat API');
@@ -106,9 +108,28 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
       return apiError('INVALID_REQUEST', 400, 'storeState.scenes members must be objects');
     }
 
+    let ownerBoard: ReturnType<typeof createWhiteboardRuntimeService> | undefined;
+    const getOwnerBoard = async () => {
+      if (ownerBoard) return ownerBoard;
+      if (!process.env.DATABASE_URL) throw new Error('Whiteboard persistence unavailable');
+      const provider = await getServerPersistenceProvider(process.env.DATABASE_URL);
+      ownerBoard = createWhiteboardRuntimeService({
+        store: guardedServerRuntimeStore(provider.runtimeStore, provider.pool),
+        resolveLearnerKey: () => principal.ownerId,
+      });
+      return ownerBoard;
+    };
     let elementReference;
     try {
-      elementReference = resolveElementReference(body);
+      if (body.elementReference?.kind === 'whiteboard_element' && 'runtime' in body.elementReference) {
+        const pick = validateWhiteboardReference(body.elementReference);
+        if (!process.env.DATABASE_URL || pick.runtime?.stageId !== body.storeState.stage?.id) {
+          throw new ElementReferenceValidationError('The referenced live whiteboard is unavailable.');
+        }
+        elementReference = await resolveRuntimeWhiteboardReference(pick, body.storeState.stage?.id, await getOwnerBoard());
+      } else {
+        elementReference = resolveElementReference(body);
+      }
     } catch (error) {
       if (error instanceof ElementReferenceValidationError) {
         return apiError(
@@ -234,16 +255,9 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
     ) {
       // The runtime learner key is the request owner, exactly as on
       // /api/persistence/runtime/*; nothing the client sends chooses it.
-      const learnerKey = principal.ownerId;
       try {
-        const provider = await getServerPersistenceProvider(process.env.DATABASE_URL);
-        nativeWhiteboardLearnerKey = learnerKey;
-        nativeWhiteboardService = createWhiteboardRuntimeService({
-          // Guarded like /api/persistence/runtime/*: a deleted course takes
-          // no new runtime from the whiteboard either.
-          store: guardedServerRuntimeStore(provider.runtimeStore, provider.pool),
-          resolveLearnerKey: () => learnerKey,
-        });
+        nativeWhiteboardService = await getOwnerBoard();
+        nativeWhiteboardLearnerKey = principal.ownerId;
       } catch {
         log.warn('Native whiteboard capability unavailable: persistence initialization failed');
       }

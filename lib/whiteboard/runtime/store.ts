@@ -20,6 +20,7 @@ import {
   type FoldedWhiteboardRuntimeDetails,
   type FoldedWhiteboardRuntimeState,
   type WhiteboardRuntimePayloadV1,
+  type WhiteboardRuntimeRecord,
 } from './types';
 import { assertWhiteboardRuntimePayload, cloneCanonicalJson, sha256Canonical } from './validate';
 
@@ -41,7 +42,8 @@ export interface WhiteboardRuntimeServiceDeps {
 }
 
 export interface WhiteboardRuntimeService {
-  read(stageId: string): Promise<FoldedWhiteboardRuntimeState>;
+  /** At most the requested revision; a missing revision never returns future elements. */
+  read(stageId: string, throughSeq?: number): Promise<FoldedWhiteboardRuntimeState>;
   append(input: AppendWhiteboardRecordInput): Promise<AppendWhiteboardRecordResult>;
   /** Internal read-only recovery seam; never appends or retries a mutation. */
   reconcileOperation(
@@ -52,6 +54,14 @@ export interface WhiteboardRuntimeService {
     | { status: 'other'; state: FoldedWhiteboardRuntimeState }
     | { status: 'empty'; state: FoldedWhiteboardRuntimeState }
   >;
+}
+
+export interface WhiteboardReferenceReader {
+  readForReference(
+    stageId: string,
+    pickedSeq: number,
+    elementId: string,
+  ): Promise<FoldedWhiteboardRuntimeState | null>;
 }
 
 export function whiteboardRuntimeSessionId(stageId: string, learnerKey: string): string {
@@ -153,8 +163,13 @@ async function ensureSession(
 async function foldSession(
   store: RuntimeStore,
   session: RuntimeSession,
+  throughSeq?: number,
 ): Promise<FoldedWhiteboardRuntimeDetails> {
-  return foldWhiteboardRuntimeRecords(session.id, await store.listRecords(session.id));
+  const records = await store.listRecords(session.id);
+  return foldWhiteboardRuntimeRecords(
+    session.id,
+    throughSeq === undefined ? records : records.slice(0, throughSeq + 1),
+  );
 }
 
 async function findExactReplay(
@@ -171,18 +186,21 @@ async function findExactReplay(
 
 export function createWhiteboardRuntimeService(
   deps: WhiteboardRuntimeServiceDeps,
-): WhiteboardRuntimeService {
+): WhiteboardRuntimeService & WhiteboardReferenceReader {
   const now = deps.now ?? (() => new Date().toISOString());
   const lock = deps.withMaintenanceLock ?? withRuntimeStorageSharedLock;
 
-  const read = async (stageId: string): Promise<FoldedWhiteboardRuntimeState> => {
+  const read: WhiteboardRuntimeService['read'] = async (stageId, throughSeq) => {
     assertStageId(stageId);
+    if (throughSeq !== undefined && (!Number.isSafeInteger(throughSeq) || throughSeq < 0)) {
+      throw new Error('WHITEBOARD_RUNTIME_READ_SEQUENCE_INVALID');
+    }
     const learnerKey = await deps.resolveLearnerKey();
     assertLearnerKey(learnerKey);
     return lock(async () => {
       const session = await selectSession(deps.store, stageId, learnerKey);
       return session
-        ? publicWhiteboardRuntimeState(await foldSession(deps.store, session))
+        ? publicWhiteboardRuntimeState(await foldSession(deps.store, session, throughSeq))
         : EMPTY_WHITEBOARD_RUNTIME_STATE;
     });
   };
@@ -303,7 +321,47 @@ export function createWhiteboardRuntimeService(
     });
   };
 
-  return Object.freeze({ read, append, reconcileOperation });
+  const readForReference: WhiteboardReferenceReader['readForReference'] = async (
+    stageId,
+    pickedSeq,
+    elementId,
+  ) => {
+    assertStageId(stageId);
+    const learnerKey = await deps.resolveLearnerKey();
+    assertLearnerKey(learnerKey);
+    return lock(async () => {
+      const session = await selectSession(deps.store, stageId, learnerKey);
+      if (!session) return null;
+      const records = await deps.store.listRecords(session.id);
+      const state = await foldWhiteboardRuntimeRecords(session.id, records);
+      if (
+        !Number.isSafeInteger(pickedSeq) ||
+        pickedSeq < 0 ||
+        state.lastSeq === null ||
+        state.lastSeq < pickedSeq
+      )
+        return null;
+      // The fold has validated these records. A clear, edit or delete/re-add
+      // invalidates a pick even if the replacement looks identical.
+      const changed = (records as WhiteboardRuntimeRecord[])
+        .slice(pickedSeq + 1)
+        .some(({ payload }) => {
+          const op = payload.operation;
+          switch (op.kind) {
+            case 'legacy_snapshot_imported':
+            case 'elements_cleared':
+              return true;
+            case 'element_added':
+              return op.element.id === elementId;
+            case 'element_deleted':
+            case 'code_lines_edited':
+              return op.elementId === elementId;
+          }
+        });
+      return changed ? null : publicWhiteboardRuntimeState(state);
+    });
+  };
+  return Object.freeze({ read, readForReference, append, reconcileOperation });
 }
 
 let defaultService: WhiteboardRuntimeService | undefined;

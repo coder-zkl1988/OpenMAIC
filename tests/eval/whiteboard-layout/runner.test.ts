@@ -14,6 +14,16 @@ const h = vi.hoisted(() => ({
   managers: 0,
   executeAction: null as null | ((managerId: number) => Promise<void>),
   scoreError: false,
+  readNative: vi.fn(),
+  reply: vi.fn(),
+  stageId: '',
+}));
+
+vi.mock('@/eval/whiteboard-layout/native-board', () => ({
+  openEvalBoard: async (_url: string, stageId: string) => {
+    h.stageId = stageId;
+    return { headers: {}, read: h.readNative, reply: h.reply, dispose: async () => {} };
+  },
 }));
 
 vi.mock('@/eval/whiteboard-layout/state-manager', () => ({
@@ -223,7 +233,7 @@ describe('whiteboard runner — failed turns settle queued actions first', () =>
 });
 
 describe('whiteboard runner — an early exit cancels the request', () => {
-  it('aborts the request and cancels the open body on a native whiteboard event', async () => {
+  it('aborts the request and cancels the open body on a wrong-stage whiteboard event', async () => {
     let cancels = 0;
     let body: ReadableStream<Uint8Array> | null = null;
     let signal: AbortSignal | undefined;
@@ -258,6 +268,33 @@ describe('whiteboard runner — an early exit cancels the request', () => {
 });
 
 describe('whiteboard runner — success path', () => {
+  it('answers native visibility and captures the exact committed board, including a clear', async () => {
+    h.readNative
+      .mockResolvedValueOnce({ lastSeq: 0, whiteboard: { elements: [{ id: 'drawn' }] } })
+      .mockResolvedValueOnce({ lastSeq: 1, whiteboard: { elements: [] } });
+    for (let i = 0; i < 2; i++)
+      fetchMock.mockImplementationOnce(
+        async () =>
+          new Response(
+            sse([
+              ev('whiteboard', { kind: 'open', stageId: h.stageId, manualVisibilityRevision: 0 }),
+              ev('whiteboard', { kind: 'visibility_query', stageId: h.stageId, queryId: 'q' }),
+              ev('whiteboard', {
+                kind: 'projection',
+                stageId: h.stageId,
+                lastSeq: i,
+                ...(i === 0 ? { addedElementId: 'drawn' } : {}),
+              }),
+              done(),
+            ]),
+          ),
+      );
+    const result = await runScenario(scenario('native-read', 2), 0, runDir, config);
+    expect(result.error).toBeUndefined();
+    expect(h.reply).toHaveBeenCalledWith('q', true, expect.any(AbortSignal));
+    expect(result.checkpoints.map((cp) => cp.elements)).toEqual([[{ id: 'drawn' }], []]);
+    expect(result.firstDrawEventMs).toEqual([expect.any(Number), null]);
+  });
   it('sends one Pi request per scripted turn and screenshots after actions settle', async () => {
     const gate = deferred();
     h.executeAction = () => gate.promise;

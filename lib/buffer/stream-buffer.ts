@@ -53,6 +53,11 @@ export interface ActionItem {
   agentId: string;
 }
 
+interface WhiteboardStep {
+  kind: 'whiteboard';
+  present(signal: AbortSignal): void | Promise<void>;
+}
+
 export interface ThinkingItem {
   kind: 'thinking';
   stage: string;
@@ -88,6 +93,7 @@ export type BufferItem =
   | AgentEndItem
   | TextItem
   | ActionItem
+  | WhiteboardStep
   | ThinkingItem
   | CueUserItem
   | DoneItem
@@ -268,6 +274,12 @@ export class StreamBuffer {
     this.items.push({ kind: 'action', ...data });
   }
 
+  pushWhiteboardStep(present: WhiteboardStep['present']): void {
+    if (this._disposed) return;
+    this.sealLastText();
+    this.items.push({ kind: 'whiteboard', present });
+  }
+
   pushThinking(data: { stage: string; agentId?: string }): void {
     if (this._disposed) return;
     this.items.push({ kind: 'thinking', ...data });
@@ -386,6 +398,7 @@ export class StreamBuffer {
             if (this._disposed) return;
             this.cb.onSpeechProgress(1);
             break;
+          case 'whiteboard':
           case 'action':
             this.currentSegmentText = '';
             await this.trackAction(item);
@@ -618,6 +631,7 @@ export class StreamBuffer {
         this.advanceNonText();
         break;
 
+      case 'whiteboard':
       case 'action':
         this.startAction(item);
         break;
@@ -685,6 +699,7 @@ export class StreamBuffer {
         case 'agent_end':
           this.cb.onAgentEnd(next);
           break;
+        case 'whiteboard':
         case 'action':
           this.startAction(next);
           return;
@@ -717,7 +732,7 @@ export class StreamBuffer {
     }
   }
 
-  private startAction(item: ActionItem): void {
+  private startAction(item: ActionItem | WhiteboardStep): void {
     this.currentSegmentText = '';
     this.cb.onLiveSpeech(null, this.currentAgentId);
     this.readIndex++;
@@ -727,11 +742,13 @@ export class StreamBuffer {
     void this.trackAction(item);
   }
 
-  private trackAction(item: ActionItem): Promise<void> {
+  private trackAction(item: ActionItem | WhiteboardStep): Promise<void> {
     let completion: Promise<void>;
     try {
       completion = Promise.resolve(
-        this.cb.onActionReady(item.messageId, item, this.lifecycleAbortController.signal),
+        item.kind === 'whiteboard'
+          ? item.present(this.lifecycleAbortController.signal)
+          : this.cb.onActionReady(item.messageId, item, this.lifecycleAbortController.signal),
       );
     } catch (error) {
       this.reportActionError(item, error);
@@ -749,8 +766,10 @@ export class StreamBuffer {
     return trackedCompletion;
   }
 
-  private reportActionError(item: ActionItem, error: unknown): void {
+  private reportActionError(item: ActionItem | WhiteboardStep, error: unknown): void {
     const message = error instanceof Error ? error.message : String(error);
-    this.cb.onError(`Action ${item.actionName} failed: ${message}`);
+    this.cb.onError(
+      `Action ${item.kind === 'whiteboard' ? 'whiteboard' : item.actionName} failed: ${message}`,
+    );
   }
 }

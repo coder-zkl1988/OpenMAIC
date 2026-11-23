@@ -81,6 +81,10 @@ export function ServerSettingsGate({
         <p className="text-xs leading-relaxed text-muted-foreground">
           {t(`${SC}.unavailableBody`)}
         </p>
+        <Button variant="outline" size="sm" onClick={() => void reload()}>
+          <RefreshCw className="size-3.5" aria-hidden="true" />
+          {t(`${SC}.retry`)}
+        </Button>
       </div>
     );
   }

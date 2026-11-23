@@ -6,7 +6,8 @@ import { getWhiteboardRuntimeService } from './store';
 
 export async function refreshWhiteboardRuntimeProjection(
   stageId: string,
-  minimumLastSeq?: number,
+  throughSeq?: number,
+  signal?: AbortSignal,
 ): Promise<boolean> {
   // The runtime lives behind the browser's HTTP persistence seam; a server
   // render has no projection to refresh.
@@ -15,14 +16,16 @@ export async function refreshWhiteboardRuntimeProjection(
     return false;
   }
 
+  if (signal?.aborted) return false;
   const generation = useCanvasStore.getState().beginRuntimeWhiteboardProjection(stageId);
   try {
-    const state = await getWhiteboardRuntimeService().read(stageId);
+    const state = await getWhiteboardRuntimeService().read(stageId, throughSeq);
     const canvas = useCanvasStore.getState();
     if (
+      signal?.aborted ||
       useStageStore.getState().stage?.id !== stageId ||
       canvas.runtimeWhiteboardProjectionGeneration !== generation ||
-      (minimumLastSeq !== undefined && (state.lastSeq ?? -1) < minimumLastSeq)
+      (throughSeq !== undefined && state.lastSeq !== throughSeq)
     ) {
       return false;
     }

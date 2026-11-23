@@ -15,8 +15,11 @@ import { AGENT_SESSION_MATERIAL_PG_MIGRATIONS } from '@openmaic/storage/material
 import type { SchemaMigrationSet } from '@openmaic/storage/pg-migrations';
 import { RUNTIME_PG_MIGRATIONS } from '@openmaic/storage/runtime/pg';
 import { USER_SKILL_PG_MIGRATIONS } from '@openmaic/storage/skill/pg';
+import { BILLING_PG_MIGRATIONS } from '@openmaic/storage/billing/pg';
 
 import { OWNER_AGENT_MIGRATIONS } from '@/lib/server/agents/store';
+import { ACCOUNT_AUTH_MIGRATIONS } from './account-auth';
+import { BILLING_STORE_MIGRATIONS } from './billing-store';
 
 import { GENERATION_RUN_MIGRATIONS } from './generation-runs';
 import { LEGACY_CLASSROOM_IMPORT_MIGRATIONS } from './legacy-classroom-imports';
@@ -49,4 +52,7 @@ export const APP_SCHEMA_STORES: readonly SchemaMigrationSet[] = [
   SANDBOX_ENVIRONMENT_MIGRATIONS,
   PBL_PROJECT_MIGRATIONS,
   PBL_MIGRATIONS,
+  BILLING_PG_MIGRATIONS,
+  ACCOUNT_AUTH_MIGRATIONS,
+  BILLING_STORE_MIGRATIONS,
 ];

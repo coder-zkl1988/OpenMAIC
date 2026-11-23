@@ -1,4 +1,5 @@
 import { workbenchResourceFor } from './workbench';
+import { accountResourceFor } from './account';
 
 export type TranslationResource = Record<string, unknown>;
 
@@ -27,5 +28,8 @@ function deepMerge(base: TranslationResource, overlay: TranslationResource): Tra
  */
 export async function loadLocaleResource(language: string): Promise<TranslationResource> {
   const localeModule = await import(`./locales/${language}.json`);
-  return deepMerge(localeModule.default, { workbench: workbenchResourceFor(language) });
+  return deepMerge(
+    deepMerge(localeModule.default, { workbench: workbenchResourceFor(language) }),
+    accountResourceFor(language),
+  );
 }

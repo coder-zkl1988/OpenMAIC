@@ -64,6 +64,7 @@ vi.mock('@/components/ui/select', async () => {
 import { GenerationToolbar } from '@/components/generation/generation-toolbar';
 import { ModelServicesPanel } from '@/components/settings/model-services';
 import { ModelMap } from '@/components/settings/models/model-map';
+import { ServerSettingsGate } from '@/components/settings/server-settings';
 import { llmPickerGroups } from '@/components/settings/use-llm-picker-groups';
 import { ProviderConfigPanel } from '@/components/settings/provider-config-panel';
 import { TokenPlanSettings } from '@/components/settings/token-plan-settings';
@@ -173,6 +174,31 @@ function pickInPopover(text: string) {
   if (!option) throw new Error(`No option ${text}`);
   click(option);
 }
+
+describe('Server settings availability', () => {
+  it('lets an unavailable model settings view retry and recover', async () => {
+    const view = makeView({ revision: 1 });
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('Not found', { status: 404 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(view), { status: 200 }));
+    const client = createModelSettingsClient(fetch);
+    const gateProps = { client } as Parameters<typeof ServerSettingsGate>[0];
+    gateProps.children = (current: ModelSettingsView) =>
+      createElement('div', { 'data-testid': 'settings-view' }, current.revision);
+
+    mount(createElement(ServerSettingsGate, gateProps));
+    await flush();
+
+    const retry = byText('settings.serverConfig.retry');
+    expect(retry).toBeDefined();
+    click(retry);
+    await flush();
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('[data-testid="settings-view"]')?.textContent).toBe('1');
+  });
+});
 
 describe('Model Services → provider changes', () => {
   it("saves a service's key as a workspace provider and fills the empty default model", async () => {

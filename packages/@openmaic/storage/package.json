@@ -35,6 +35,10 @@
       "types": "./dist/runtime/pg.d.ts",
       "import": "./dist/runtime/pg.js"
     },
+    "./billing/pg": {
+      "types": "./dist/billing/pg.d.ts",
+      "import": "./dist/billing/pg.js"
+    },
     "./agent-session/pg": {
       "types": "./dist/agent-session/pg.d.ts",
       "import": "./dist/agent-session/pg.js"

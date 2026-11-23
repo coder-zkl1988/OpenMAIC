@@ -291,6 +291,25 @@ describe('invalid credentials', () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
+  it('clears an invalid credential when its method asks for cleanup', async () => {
+    configureOwnerAuthentication({
+      methods: [
+        {
+          name: 'expiring-cookie',
+          authenticate: async () => ({
+            status: 'invalid',
+            clearCookies: ['expired_session=; Path=/; Max-Age=0'],
+          }),
+        },
+      ],
+    });
+
+    const response = await withRequestOwner(request(), async () => new Response('unreachable'));
+
+    expect(response.status).toBe(401);
+    expect(response.headers.getSetCookie()).toEqual(['expired_session=; Path=/; Max-Age=0']);
+  });
+
   it('throw from a Server Action instead of acting as someone else', async () => {
     configureOwnerAuthentication({ methods: [headerMethod('bearer', 'authorization')] });
     mocks.requestHeaders = new Headers({ authorization: 'bad', cookie: ANON_COOKIE });

@@ -3,13 +3,24 @@
 import { useState, useRef, useEffect, useCallback, useSyncExternalStore } from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { X, Settings, Boxes, CreditCard, GraduationCap, Sparkles } from 'lucide-react';
+import {
+  X,
+  Settings,
+  Boxes,
+  CreditCard,
+  GraduationCap,
+  Sparkles,
+  MonitorDown,
+  UserRound,
+} from 'lucide-react';
+import { toast } from 'sonner';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { useAgentRuntimeAvailable } from '@/lib/hooks/use-agent-runtime-available';
 import { settingsSections } from '@/lib/model-settings/shape';
 import { useModelSettingsView } from '@/lib/model-settings/use-model-settings';
 import { cn } from '@/lib/utils';
 import { sandboxRequest } from '@/components/sandbox/client';
+import { AccountSettings } from './account-settings';
 import { SandboxSettings } from './sandbox-settings';
 import { GeneralSettings } from './general-settings';
 import { SkillSettings } from './skill-settings';
@@ -34,6 +45,7 @@ interface SettingsDialogProps {
 }
 
 const NAV: { id: SettingsSection; icon: typeof Settings; label: string }[] = [
+  { id: 'account', icon: UserRound, label: 'settings.account.nav' },
   { id: 'token-plan', icon: CreditCard, label: 'settings.tokenPlan.nav' },
   { id: 'model-services', icon: Boxes, label: 'settings.modelServices.nav' },
   { id: 'course-models', icon: GraduationCap, label: 'settings.courseModels.nav' },
@@ -53,11 +65,9 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
   const { t } = useI18n();
 
   // Navigation
-  const [requestedSection, setActiveSection] = useState<SettingsSection>('token-plan');
-  // Skills are served by the agent runtime (`/api/agent/skills` 404s without
-  // it), so the section is offered only once the server says the runtime is
-  // available. Until then — and on a deployment without it — the item is
-  // hidden, and a request to open it lands on the first section instead.
+  const [requestedSection, setActiveSection] = useState<SettingsSection>('account');
+  // Web deployments keep the upstream runtime gate. The desktop can also list
+  // built-in and local public skills when the agent runtime is disabled.
   const runtimeSkillsAvailable = useAgentRuntimeAvailable();
   const desktopEnvironment = useSyncExternalStore(
     () => () => {},
@@ -90,15 +100,17 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
     ? SERVICE_TABS.filter((tab) => sections.modelServices.includes(TAB_CAPABILITY[tab]))
     : SERVICE_TABS;
   const listed = (id: SettingsSection) =>
-    id === 'sandbox'
-      ? sandboxSettingsAvailable
-      : id === 'skills'
-        ? skillsAvailable
-        : id === 'token-plan'
-          ? !sections || sections.tokenPlan
-          : id === 'model-services'
-            ? serviceTabs.length > 0
-            : true;
+    id === 'account'
+      ? true
+      : id === 'sandbox'
+        ? sandboxSettingsAvailable
+        : id === 'skills'
+          ? skillsAvailable
+          : id === 'token-plan'
+            ? !sections || sections.tokenPlan
+            : id === 'model-services'
+              ? serviceTabs.length > 0
+              : true;
   const nav = NAV.filter(({ id }) => listed(id));
   // A section that is not listed (asked for, or the default) lands on the first one.
   const activeSection = listed(requestedSection) ? requestedSection : nav[0].id;
@@ -110,7 +122,6 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
   useEffect(() => {
     if (open && initialSection) {
       if (SERVICE_TABS.includes(initialSection as ServiceTab)) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- Sync service tab from legacy section value
         setServiceTab(initialSection as ServiceTab);
         setActiveSection('model-services');
       } else {
@@ -165,9 +176,48 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
     };
   }, [isResizing]);
 
+  const [desktopSyncing, setDesktopSyncing] = useState(false);
+  const handleSyncToDesktop = async () => {
+    if (desktopSyncing) return;
+    setDesktopSyncing(true);
+    try {
+      const response = await fetch('/api/desktop-sync', {
+        method: 'POST',
+        signal: AbortSignal.timeout(5000),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'create' }),
+      });
+      if (!response.ok) throw new Error('desktop sync failed');
+      const { id } = await response.json();
+      if (typeof id !== 'string') throw new Error('invalid receipt');
+      const deadline = Date.now() + 30_000;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        const status = await fetch(`/api/desktop-sync?id=${encodeURIComponent(id)}`, {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!status.ok) throw new Error('transfer expired');
+        const receipt = await status.json();
+        if (receipt.applied === true) {
+          toast.success(t('settings.syncToDesktopSuccess'));
+          return;
+        }
+        if (typeof receipt.error === 'string') throw new Error(receipt.error);
+      }
+      throw new Error('desktop did not confirm');
+    } catch {
+      toast.error(t('settings.syncToDesktopFailed'));
+    } finally {
+      setDesktopSyncing(false);
+    }
+  };
+
   // Get header content based on section
   const getHeaderContent = () => {
     switch (activeSection) {
+      case 'account':
+        return <h2 className="text-lg font-semibold">{t('settings.account.nav')}</h2>;
       case 'model-services':
         return (
           <div>
@@ -246,6 +296,20 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
             <div className="flex items-center justify-between gap-3 border-b p-4 sm:p-5">
               <div className="flex items-center gap-3">{getHeaderContent()}</div>
               <div className="flex items-center gap-2">
+                {desktopEnvironment === false && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 gap-1.5"
+                    onClick={() => void handleSyncToDesktop()}
+                    disabled={desktopSyncing}
+                    aria-busy={desktopSyncing}
+                    title={t('settings.syncToDesktop')}
+                  >
+                    <MonitorDown className="h-4 w-4" />
+                    <span className="hidden xl:inline">{t('settings.syncToDesktop')}</span>
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="icon"
@@ -264,6 +328,8 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
                 fillsHeight ? 'flex min-h-0 flex-1 flex-col pt-3' : 'flex-1 overflow-y-auto',
               )}
             >
+              {activeSection === 'account' && <AccountSettings />}
+
               {activeSection === 'general' && <GeneralSettings />}
               {activeSection === 'sandbox' && <SandboxSettings />}
 

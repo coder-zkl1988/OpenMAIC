@@ -43,7 +43,11 @@ const SUBJECT_KINDS: ReadonlySet<SubjectKind> = new Set<SubjectKind>([
 ]);
 const ASSURANCES = new Set(['verified', 'unverified-legacy', 'minted']);
 
-const INVALID: AuthOutcome = { ok: false, status: 401, code: 'INVALID_CREDENTIAL' };
+const INVALID: Extract<AuthOutcome, { ok: false }> = {
+  ok: false,
+  status: 401,
+  code: 'INVALID_CREDENTIAL',
+};
 
 function assertPrincipal(principal: OwnerPrincipal, methodName: string): void {
   const problem =
@@ -76,7 +80,23 @@ function checkedResult(
   }
   switch (result.status) {
     case 'not-applicable':
+      return result;
     case 'invalid':
+      if (
+        result.clearCookies !== undefined &&
+        (!Array.isArray(result.clearCookies) ||
+          result.clearCookies.some((value) => typeof value !== 'string'))
+      ) {
+        throw new Error(
+          `Owner auth method ${methodName} returned clearCookies that are not strings`,
+        );
+      }
+      if (inContext && result.clearCookies?.length) {
+        throw new Error(
+          `Owner auth method ${methodName} returned clearCookies in a Server Action; ` +
+            'authenticateFromContext must clear them through next/headers.',
+        );
+      }
       return result;
     case 'authenticated':
       assertPrincipal(result.principal, methodName);
@@ -145,7 +165,9 @@ async function resolveWithMethods(
         `Owner auth method ${method.name} refused the request's credential` +
           (result.reason ? `: ${result.reason}` : ''),
       );
-      return INVALID;
+      return result.clearCookies?.length
+        ? { ...INVALID, clearCookies: result.clearCookies }
+        : INVALID;
     }
     return {
       ok: true,
