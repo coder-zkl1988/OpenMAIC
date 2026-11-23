@@ -1459,6 +1459,8 @@
     "providerMiniMaxTTS": "MiniMax TTS",
     "providerXiaomiTTS": "Xiaomi MiMo TTS",
     "providerXiaomiASR": "Xiaomi MiMo ASR",
+    "providerDeepSeekTTS": "DeepSeek TTS",
+    "providerDeepSeekASR": "DeepSeek ASR",
     "providerGoogleTTS": "Google Gemini TTS",
     "providerLemonadeTTS": "Lemonade TTS (로컬)",
     "providerBrowserNativeTTS": "브라우저 기본 TTS",
@@ -1504,6 +1506,8 @@
     "qwenCloneUploadShort": "업로드",
     "qwenCloneRefAudioHint": "Use a clean 5–60 second voice sample (10–20 seconds recommended). Audio is converted to 24 kHz mono PCM WAV.",
     "qwenCloneMigrationHint": "저장된 이 음성은 다시 복제해야 합니다. 음성 설정에서 참조 오디오를 업로드하세요.",
+    "qwenCloneNeedsReclone": "재복제 필요",
+    "qwenCloneRecloneRequired": "저장된 이 음성은 현재 복제 모델과 호환되지 않습니다. 참조 오디오를 다시 업로드하여 다시 복제하세요.",
     "qwenCloneSaved": "Qwen cloned voice registered and saved",
     "qwenCloneSaveFailed": "Failed to register the Qwen cloned voice",
     "qwenCloneUnsupported": "Recording is not supported in this browser; upload an audio file instead.",
@@ -1845,6 +1849,9 @@
       "title": "Token Plan Setup",
       "desc": "Pick your token plan provider and enter the key — it auto-configures every adapted modality (LLM/image/video/speech/web search/web fetch).",
       "selectPlan": "Select Provider",
+      "region": "서비스 지역",
+      "regionHintDomestic": "중국 본토 사이트 계정용",
+      "regionHintInternational": "해외 사이트 계정용",
       "apiKey": "API Key",
       "updateKey": "Update key",
       "modelsCount": "{{n}} models",
@@ -1870,6 +1877,8 @@
       "capVideo": "영상 생성",
       "capWebSearch": "웹 검색",
       "capWebFetch": "웹 페이지 가져오기",
+      "capAsr": "음성 인식",
+      "capDocument": "문서 파싱",
       "saved": "연결 설정이 저장되었습니다",
       "stageInteractive": "인터랙티브",
       "stageSlide": "슬라이드",
@@ -1986,6 +1995,10 @@
     "mineruSelfHostFormatsNote": "PDF 및 이미지 파싱에는 MinerU 서버에 mineru[pipeline] 또는 mineru[core] 추가 종속성이 필요합니다. 경량 mineru-api 설치에서는 Office 문서만 처리할 수 있습니다.",
     "modelId": "모델 ID",
     "modelIdPlaceholder": "예: gpt-4o",
+    "contextWindowTokens": "컨텍스트 윈도우(tokens)",
+    "contextWindowTokensPlaceholder": "예: 1000000",
+    "contextWindowHint": "선택 사항. 내장 카탈로그에 없는 모델에만 적용되며, 압축과 컨텍스트 예산 검사에 사용됩니다. 비워 두면 기본값을 사용합니다.",
+    "contextWindowInvalid": "양의 정수(token 수)를 입력하거나 비워 두세요.",
     "modelSelectedViaVoice": "모델은 음성 선택으로 결정됩니다",
     "modelServices": {
       "configured": "구성됨",
@@ -2019,7 +2032,7 @@
       "international": "해외"
     },
     "providerName": "이름",
-    "providerNamePlaceholder": "예: 나의 OpenAI 프록시",
+    "providerNamePlaceholder": "예: my-relay",
     "providers": "LLM",
     "requestUrl": "요청 URL",
     "reset": "초기화",
@@ -2066,10 +2079,11 @@
       "showKey": "키 표시",
       "hideKey": "키 숨기기",
       "inUse": "사용 중",
-      "modelFromCatalogue": "모델 이름, 기능, 컨텍스트 창은 내장 카탈로그에서 가져옵니다.",
+      "modelFromCatalogue": "모델 이름과 기능은 내장 카탈로그에서 가져옵니다.",
       "modelWhenInUse": "코스 모델 설정에서 이 서비스를 선택하면 사용됩니다.",
       "planServer": "서버에서 구성됨",
       "providerIdHint": "\"{{id}}\"(으)로 저장",
+      "providerNameNeedsLatin": "이름에 영문자(a–z) 또는 숫자를 포함해야 ID로 저장할 수 있습니다.",
       "openaiCompatible": "OpenAI 호환",
       "notNarration": "이 서비스는 워크스페이스의 내레이션이 아닙니다.",
       "useForNarration": "내레이션에 사용",
@@ -2204,6 +2218,10 @@
         "webFetch": {
           "name": "웹 페이지 가져오기",
           "desc": "에이전트가 세션에서 허용된 웹 페이지를 읽는 데 사용합니다."
+        },
+        "materialChapters": {
+          "name": "챕터 인식",
+          "desc": "긴 문서의 장과 절을 식별합니다."
         }
       },
       "source": {
@@ -2219,7 +2237,9 @@
           "search": "검색",
           "fetch": "가져오기",
           "image": "이미지",
-          "video": "동영상"
+          "video": "동영상",
+          "parse": "분석",
+          "chapters": "챕터"
         }
       },
       "empty": {
@@ -2262,7 +2282,9 @@
     "syncToDesktopSuccess": "모델 설정을 데스크톱 앱에 동기화했습니다",
     "syncToDesktopFailed": "모델 설정을 데스크톱 앱에 동기화하지 못했습니다",
     "qwenCloneRefText": "Enter the verbatim transcript of the reference audio",
-    "providerVeo": "Veo (Google)"
+    "providerVeo": "Veo (Google)",
+    "autoConfirmRecommended": "추천 답변 자동 확인",
+    "autoConfirmRecommendedDesc": "에이전트가 질문하며 추천 항목을 제시할 때, 응답이 없으면 짧은 카운트다운 후 그 항목을 선택합니다. 어떤 조작이든 하면 카운트다운이 멈춥니다."
   },
   "workspace": {
     "knowledgeBase": {
@@ -2298,6 +2320,11 @@
         "processing_interrupted": {
           "label": "분석 미완료",
           "description": "분석을 완료하지 못했습니다. 나중에 다시 시도할 수 있습니다."
+        },
+        "pages_failed": {
+          "label": "PDF 페이지 분석 실패",
+          "description": "PDF {{firstPage}}–{{lastPage}}페이지 분석에 실패하여 아직 이 자료를 읽을 수 없습니다. 나중에 다시 분석해 주세요.",
+          "descriptionWithoutCount": "PDF 일부 페이지 분석에 실패하여 아직 이 자료를 읽을 수 없습니다. 나중에 다시 분석해 주세요."
         },
         "too_many_pages": {
           "label": "페이지 수 초과",
@@ -2688,7 +2715,11 @@
     "searchAria": "Search {{section}}",
     "courseGeneratingRowHint": "생성이 완료되면 열 수 있습니다",
     "moreUtilities": "More",
-    "tabsAria": "Chats and courses"
+    "tabsAria": "Chats and courses",
+    "mobile": {
+      "openMenu": "탐색 열기",
+      "closeMenu": "탐색 닫기"
+    }
   },
   "profile": {
     "title": "프로필",
@@ -2943,6 +2974,9 @@
     "message": "Your message",
     "send": "Send",
     "submitQuiz": "Submit answers",
+    "submitting": "제출 중…",
+    "submitted": "제출됨",
+    "resubmit": "변경 사항 제출",
     "quizPassed": "퀴즈 통과: {{total}}문항 중 {{score}}문항 정답. 계속 진행할 수 있습니다.",
     "quizRetry": "{{total}}문항 중 {{score}}문항 정답. 답을 확인하고 다시 제출하세요.",
     "quizCorrect": "이전 제출: 정답",
@@ -3055,6 +3089,7 @@
       "workspace-run": "Workspace run"
     },
     "overview": {
+      "startLearning": "학습 시작",
       "title": "프로젝트 개요",
       "expand": "펼치기",
       "collapse": "Collapse",
@@ -3067,7 +3102,21 @@
       "eachStage": "각 단계의 진행 순서",
       "yourRole": "직접 결정하고 검토하며, AI는 계획과 코드 작성을 돕습니다.",
       "preview": "미리보기에서 앱을 사용해 구현한 기능을 확인하세요.",
-      "advance": "현재 단계를 진행할 수 있을 때만 입력창 위에 보라색 버튼이 나타납니다. 버튼이 보이면 눌러서 계속하세요."
+      "advance": "현재 단계를 진행할 수 있을 때만 입력창 위에 보라색 버튼이 나타납니다. 버튼이 보이면 눌러서 계속하세요.",
+      "startBlocked": {
+        "guide": "학습을 시작하려면 작업 공간 안내를 완료하거나 닫으세요.",
+        "connecting": "학습을 시작할 수 있도록 실시간 업데이트에 연결하고 있습니다…",
+        "retrying": "실시간 업데이트에 다시 연결하고 있습니다. 연결이 복구된 후 학습을 시작하세요.",
+        "unavailable": "실시간 업데이트를 사용할 수 없습니다. 새로고침하여 다시 연결한 후 학습을 시작하세요.",
+        "pending": "작업을 처리하고 있습니다. 작업이 끝난 후 학습을 시작하세요.",
+        "busy": "도우미가 답변 중입니다. 답변이 끝난 후 학습을 시작하세요.",
+        "environment": "학습 환경이 준비된 후 시작하세요. 준비에 실패했다면 위에서 다시 시도하세요.",
+        "unsaved": "프로젝트 파일에 저장하지 않은 변경 사항이 있습니다. 저장하거나 변경 사항을 버린 후 학습을 시작하세요.",
+        "preparing": "작업 공간을 준비하고 있습니다. 잠시 기다린 후 학습을 시작하세요."
+      },
+      "singleFlow": "프로젝트 진행 과정",
+      "concepts": "엔지니어링 개념",
+      "deliverables": "구현한 기능"
     },
     "journey": {
       "currentMilestone": "현재 단계",
@@ -3204,13 +3253,14 @@
       "readOnly": "Read-only",
       "saved": "저장됨",
       "saveFailed": "저장 실패 · 재시도",
-      "draftRetained": "변경 사항이 브라우저에 보관됨"
+      "draftRetained": "변경 사항이 브라우저에 보관됨",
+      "retryRead": "읽기 다시 시도"
     },
     "inputBlocked": {
       "pending": "Processing your action. Your draft is kept.",
       "busy": "The assistant is replying. Stop the reply before sending another message.",
       "environment": "The project environment is not ready. If setup failed, retry above; your draft is kept.",
-      "unsaved": "Saving project files. You can send once saving finishes; your message stays here.",
+      "unsaved": "프로젝트 파일에 저장하지 않은 변경 사항이 있습니다. 저장하거나 변경 사항을 버린 후 전송하세요. 입력한 메시지는 유지됩니다.",
       "opening": "The assistant has not opened this step yet. Retry the opening; your draft is kept."
     },
     "recoverEnvironment": "Restore learning environment",
@@ -3408,6 +3458,8 @@
       "waiting": "학습 환경이 준비되면 안내를 열 수 있습니다.",
       "loading": "작업 공간 로딩 중",
       "loadingDetail": "학습 환경에 연결하고 프로젝트 파일을 준비하고 있습니다. 잠시 기다려 주세요.",
+      "loadingSlowDetail": "준비가 조금 지연되고 있습니다. 프로젝트 소개로 돌아가도 이미 시작된 환경 준비는 백그라운드에서 계속됩니다.",
+      "loadingReturn": "프로젝트 소개로 돌아가기",
       "steps": {
         "progress": {
           "title": "진행 상황과 현재 작업 확인하기",

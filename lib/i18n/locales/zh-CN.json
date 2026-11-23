@@ -1459,6 +1459,8 @@
     "providerMiniMaxTTS": "MiniMax TTS",
     "providerXiaomiTTS": "小米 MiMo TTS",
     "providerXiaomiASR": "小米 MiMo ASR",
+    "providerDeepSeekTTS": "DeepSeek TTS",
+    "providerDeepSeekASR": "DeepSeek ASR",
     "providerGoogleTTS": "Google Gemini TTS",
     "providerLemonadeTTS": "Lemonade TTS（本地）",
     "providerBrowserNativeTTS": "浏览器原生 TTS",
@@ -1504,6 +1506,8 @@
     "qwenCloneUploadShort": "上传",
     "qwenCloneRefAudioHint": "请使用 5–60 秒的干净人声，推荐 10–20 秒；音频会转换为 24 kHz 单声道 PCM WAV。",
     "qwenCloneMigrationHint": "此音色需要重新复刻，请在音色设置中上传原始参考音频。",
+    "qwenCloneNeedsReclone": "需重新克隆",
+    "qwenCloneRecloneRequired": "此音色与当前克隆模型不兼容，请重新上传原始参考音频进行克隆。",
     "qwenCloneSaved": "Qwen 克隆音色已注册并保存",
     "qwenCloneSaveFailed": "Qwen 克隆音色注册失败",
     "qwenCloneUnsupported": "当前浏览器不支持录音，请改为上传音频文件。",
@@ -1845,6 +1849,9 @@
       "title": "Token Plan 一键配置",
       "desc": "选择你的 Token Plan 服务商并填入密钥，将自动配置所有已适配的模态(语言模型/图像/视频/语音/网络搜索/网页抓取)。",
       "selectPlan": "选择服务商",
+      "region": "服务区域",
+      "regionHintDomestic": "适用于国内站账号",
+      "regionHintInternational": "适用于海外站账号",
       "apiKey": "API 密钥",
       "updateKey": "更新密钥",
       "modelsCount": "{{n}} 个模型",
@@ -1870,6 +1877,8 @@
       "capVideo": "视频生成",
       "capWebSearch": "联网搜索",
       "capWebFetch": "网页抓取",
+      "capAsr": "语音识别",
+      "capDocument": "文档解析",
       "saved": "连接设置已保存",
       "stageInteractive": "互动页面",
       "stageSlide": "课件页面",
@@ -1986,6 +1995,10 @@
     "mineruSelfHostFormatsNote": "解析 PDF 和图片需要 MinerU 服务器安装 mineru[pipeline] 或 mineru[core] 依赖。轻量版 mineru-api 可能仅支持 Office 文档。",
     "modelId": "模型ID",
     "modelIdPlaceholder": "例如：gpt-4o",
+    "contextWindowTokens": "上下文窗口（tokens）",
+    "contextWindowTokensPlaceholder": "例如：1000000",
+    "contextWindowHint": "可选。仅对内置目录不认识的模型生效，供压缩与上下文预算检查使用；留空则使用默认值。",
+    "contextWindowInvalid": "请输入正整数 token 数，或留空。",
     "modelSelectedViaVoice": "模型随音色选择自动确定",
     "modelServices": {
       "configured": "已配置",
@@ -2019,7 +2032,7 @@
       "international": "海外"
     },
     "providerName": "名称",
-    "providerNamePlaceholder": "例如：我的OpenAI代理",
+    "providerNamePlaceholder": "例如：my-relay",
     "providers": "语言模型",
     "requestUrl": "请求地址",
     "reset": "重置",
@@ -2066,10 +2079,11 @@
       "showKey": "显示密钥",
       "hideKey": "隐藏密钥",
       "inUse": "使用中",
-      "modelFromCatalogue": "模型名称、能力与上下文窗口来自内置目录。",
+      "modelFromCatalogue": "模型名称与能力来自内置目录。",
       "modelWhenInUse": "在「课程模型配置」中选用此服务后生效。",
       "planServer": "由服务器配置",
       "providerIdHint": "保存为「{{id}}」",
+      "providerNameNeedsLatin": "名称需包含英文字母或数字，否则无法转换为 id 保存。",
       "openaiCompatible": "OpenAI 兼容",
       "notNarration": "此服务不是当前工作区的旁白语音。",
       "useForNarration": "用作旁白语音",
@@ -2204,6 +2218,10 @@
         "webFetch": {
           "name": "网页抓取",
           "desc": "供智能体读取会话中已获准的网页。"
+        },
+        "materialChapters": {
+          "name": "章节识别",
+          "desc": "识别长资料中的章和节。"
         }
       },
       "source": {
@@ -2219,7 +2237,9 @@
           "search": "搜索",
           "fetch": "抓取",
           "image": "图像",
-          "video": "视频"
+          "video": "视频",
+          "parse": "解析",
+          "chapters": "章节"
         }
       },
       "empty": {
@@ -2262,7 +2282,9 @@
     "syncToDesktopSuccess": "模型配置已同步到桌面端",
     "syncToDesktopFailed": "模型配置同步到桌面端失败",
     "qwenCloneRefText": "请输入与参考音频完全一致的逐字文本",
-    "providerVeo": "Veo（Google）"
+    "providerVeo": "Veo（Google）",
+    "autoConfirmRecommended": "自动确认推荐选项",
+    "autoConfirmRecommendedDesc": "Agent 提问并给出推荐选项时，若你一段时间内没有操作，倒计时结束后自动选择推荐项。任何操作都会停止倒计时。"
   },
   "workspace": {
     "knowledgeBase": {
@@ -2298,6 +2320,11 @@
         "processing_interrupted": {
           "label": "解析未完成",
           "description": "本次解析未能完成，可以稍后重试。"
+        },
+        "pages_failed": {
+          "label": "PDF 页面解析失败",
+          "description": "PDF 第 {{firstPage}}–{{lastPage}} 页解析失败，这份资料暂时无法读取，可以稍后重新解析。",
+          "descriptionWithoutCount": "PDF 部分页面解析失败，这份资料暂时无法读取，可以稍后重新解析。"
         },
         "too_many_pages": {
           "label": "页数过多",
@@ -2688,7 +2715,11 @@
     "searchAria": "在{{section}}中搜索",
     "courseGeneratingRowHint": "生成完成后可打开",
     "moreUtilities": "更多",
-    "tabsAria": "对话与课程"
+    "tabsAria": "对话与课程",
+    "mobile": {
+      "openMenu": "打开导航",
+      "closeMenu": "关闭导航"
+    }
   },
   "profile": {
     "title": "个人资料",
@@ -2943,6 +2974,9 @@
     "message": "你的消息",
     "send": "发送",
     "submitQuiz": "提交答案",
+    "submitting": "提交中…",
+    "submitted": "已提交",
+    "resubmit": "重新提交",
     "quizPassed": "测验通过：答对 {{score}}/{{total}} 题，可以继续。",
     "quizRetry": "答对 {{score}}/{{total}} 题，请检查答案后重新提交。",
     "quizCorrect": "上次提交：回答正确",
@@ -3055,6 +3089,7 @@
       "workspace-run": "工作区运行"
     },
     "overview": {
+      "startLearning": "开始学习",
       "title": "项目总览",
       "expand": "展开",
       "collapse": "收起",
@@ -3067,7 +3102,21 @@
       "eachStage": "每个阶段怎么走",
       "yourRole": "你来做决策和审阅，AI 协助写计划和代码。",
       "preview": "在作品预览区使用自己的产品，检查做出的效果。",
-      "advance": "当前环节达到推进条件后，输入框上方才会出现紫色执行条；看到它时，点击即可继续。"
+      "advance": "当前环节达到推进条件后，输入框上方才会出现紫色执行条；看到它时，点击即可继续。",
+      "startBlocked": {
+        "guide": "请先完成或关闭工作台指引，再开始学习。",
+        "connecting": "正在连接实时更新，连接后即可开始学习…",
+        "retrying": "正在重新连接实时更新，请连接恢复后再开始学习。",
+        "unavailable": "实时更新不可用，请刷新并重新连接后再开始学习。",
+        "pending": "当前操作尚未结束，请等待操作结束后再开始学习。",
+        "busy": "助手仍在回复，请回复结束后再开始学习。",
+        "environment": "学习环境尚未就绪，请等待就绪后再开始学习；若准备失败，请在上方重试。",
+        "unsaved": "项目文件有未保存的更改，请先保存或放弃更改，再开始学习。",
+        "preparing": "工作台正在准备中，请稍候再开始学习。"
+      },
+      "singleFlow": "项目实施流程",
+      "concepts": "工程知识",
+      "deliverables": "功能成果"
     },
     "journey": {
       "currentMilestone": "当前阶段",
@@ -3204,13 +3253,14 @@
       "readOnly": "只读",
       "saved": "已保存",
       "saveFailed": "保存失败 · 重试",
-      "draftRetained": "修改暂存于此浏览器"
+      "draftRetained": "修改暂存于此浏览器",
+      "retryRead": "重试读取"
     },
     "inputBlocked": {
       "pending": "正在处理操作，请稍候；输入的内容会保留。",
       "busy": "助手正在回复，可停止回复后再发送。",
       "environment": "项目环境尚未就绪。若准备失败，请在上方重试；你的草稿会保留。",
-      "unsaved": "正在自动保存项目文件，完成后即可发送；输入的内容会保留。",
+      "unsaved": "项目文件有未保存的更改，请先保存或放弃更改，再发送；输入的内容会保留。",
       "opening": "助手尚未完成本环节开场，请重试开场；输入的内容会保留。"
     },
     "recoverEnvironment": "恢复学习环境",
@@ -3408,6 +3458,8 @@
       "waiting": "学习环境就绪后即可查看新手指引。",
       "loading": "页面正在加载中",
       "loadingDetail": "正在连接学习环境、准备项目文件，请稍候。",
+      "loadingSlowDetail": "准备时间稍长，可先返回项目介绍页。已开始的环境准备会在后台继续。",
+      "loadingReturn": "先返回项目介绍",
       "steps": {
         "progress": {
           "title": "在这里查看进度和当前任务",
