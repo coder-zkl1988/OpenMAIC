@@ -305,17 +305,23 @@ export async function runPiDirectorLoop(opts: {
       },
       elementReferenceEvidence,
     }),
-    buildCloseSessionTool({
-      closeSession,
-      canCloseSession: hasVisibleAgentTurn,
-      isUserCued: () => userCued,
-    }),
+    ...(opts.body.config.asideToLecture
+      ? []
+      : [
+          buildCloseSessionTool({
+            closeSession,
+            canCloseSession: hasVisibleAgentTurn,
+            isUserCued: () => userCued,
+          }),
+        ]),
     buildCueUserTool({
       cueUser,
       getLastAgentId: () => piAgentResponses.at(-1)?.agentId,
       // After a failed or empty teaching call the Director may hand the turn
       // back instead of re-calling an agent only to satisfy this check.
-      canCueUser: () => hasTeachingSubstantiveTurn() || teachingAgentFailedOrEmpty,
+      canCueUser: () =>
+        (opts.body.config.asideToLecture ? hasVisibleAgentTurn() : hasTeachingSubstantiveTurn()) ||
+        teachingAgentFailedOrEmpty,
       cueUserSkipReason: 'no_substantive_teaching_turn',
       isSessionClosed: () => sessionClosed,
     }),

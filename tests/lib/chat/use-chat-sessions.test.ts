@@ -139,6 +139,13 @@ describe('isOpenLiveSession', () => {
   it('treats soft-closing QA/discussion sessions as still open for live controls', () => {
     expect(isOpenLiveSession({ type: 'qa', status: 'active' })).toBe(true);
     expect(isOpenLiveSession({ type: 'discussion', status: 'soft-closing' })).toBe(true);
+    expect(
+      isOpenLiveSession({
+        type: 'qa',
+        status: 'active',
+        config: { agentIds: ['ta'], aside: true },
+      }),
+    ).toBe(false);
     expect(isOpenLiveSession({ type: 'qa', status: 'completed' })).toBe(false);
     expect(isOpenLiveSession({ type: 'lecture', status: 'soft-closing' })).toBe(false);
   });
@@ -403,7 +410,7 @@ describe('lectureActionPersistParams', () => {
         type: 'discussion',
         topic: 'Heat islands',
       }),
-    ).toEqual({ topic: 'Heat islands' });
+    ).toEqual({ topic: 'Heat islands', discussionActionId: 'disc-1' });
     expect(
       lectureActionPersistParams({
         id: 'laser-1',

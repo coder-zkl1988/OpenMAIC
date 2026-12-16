@@ -59,6 +59,8 @@ describe('scene actions step', () => {
         pageIndex: 2,
         totalPages: 3,
         allTitles: ['First', 'Second', 'Third'],
+        allKinds: ['slide', 'slide', 'slide'],
+        allKeyPoints: [[], [], []],
         previousSpeeches: ['Welcome back.'],
       },
       agents: undefined,

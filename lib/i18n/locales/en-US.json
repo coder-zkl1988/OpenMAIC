@@ -8,7 +8,8 @@
     "errorPrefix": "Error: ",
     "loadingClassroom": "Loading classroom...",
     "retry": "Retry",
-    "close": "Close"
+    "close": "Close",
+    "switchLanguage": "Switch language"
   },
   "home": {
     "resumeGeneration": "Continue generation",
@@ -242,6 +243,25 @@
     "noConversations": "No conversations",
     "startConversation": "Type a message below to begin chatting",
     "noMessages": "No messages yet",
+    "actionTag": {
+      "group": "Whiteboard actions",
+      "spotlight": "Spotlight",
+      "laser": "Laser",
+      "play_video": "Play video",
+      "discussion": "Discuss",
+      "wb_open": "Whiteboard · Open",
+      "wb_close": "Whiteboard · Close",
+      "wb_clear": "Whiteboard · Clear",
+      "wb_delete": "Whiteboard · Delete",
+      "wb_draw_text": "Whiteboard · Text",
+      "wb_draw_shape": "Whiteboard · Shape",
+      "wb_draw_chart": "Whiteboard · Chart",
+      "wb_draw_latex": "Whiteboard · Formula",
+      "wb_draw_table": "Whiteboard · Table",
+      "wb_draw_line": "Whiteboard · Line",
+      "wb_draw_code": "Whiteboard · Code",
+      "wb_edit_code": "Whiteboard · Edit code"
+    },
     "ended": "ended",
     "unknown": "Unknown",
     "stopDiscussion": "Stop Discussion",
@@ -253,7 +273,8 @@
       "emptyAgentResponses": "Agents returned empty responses; discussion stopped. Try again or check your model settings.",
       "streamInterrupted": "Stream ended unexpectedly; discussion didn't complete. Please try again.",
       "teacherNoResponse": "The teacher didn't respond. Please try again.",
-      "teacherIncomplete": "The teacher couldn't finish responding. Please try again."
+      "teacherIncomplete": "The teacher couldn't finish responding. Please try again.",
+      "modelBusy": "The model service is currently busy. Send your message again later, or select an available model in model settings."
     },
     "elementReference": {
       "whiteboardChanged": "The referenced whiteboard element has changed or is no longer available. Select it again or remove the reference before sending.",
@@ -275,7 +296,8 @@
     "interactiveMoreBelow": "More below",
     "tabs": {
       "lecture": "Notes",
-      "chat": "Chat"
+      "chat": "Interaction",
+      "scenes": "Scenes"
     },
     "lectureNotes": {
       "empty": "Notes will appear here after lecture playback",
@@ -283,13 +305,29 @@
       "pageLabel": "Page {{n}}",
       "currentPage": "Current",
       "jumpToLine": "Jump to this line",
-      "jumpUnavailable": "Jump unavailable for this line"
+      "jumpUnavailable": "Jump unavailable for this line",
+      "discussNow": "Talk it over now",
+      "discussNowBusy": "Finish the open conversation first",
+      "momentOutcome": {
+        "joined": "Joined",
+        "skipped": "Skipped",
+        "autoSkipped": "Missed",
+        "notShown": "Not in this class"
+      }
     },
     "badge": {
       "qa": "Q&A",
       "discussion": "DISC",
       "aside": "Assistant",
-      "lecture": "LEC"
+      "lecture": "LEC",
+      "asideClassmate": "Side chat"
+    },
+    "panelLabel": "Classroom interaction",
+    "collapsePanel": "Collapse interaction panel",
+    "conversationLog": "Conversation history",
+    "softCloseCountdown": {
+      "qa": "Q&A ends in {{seconds}}s, then the lecture continues",
+      "discussion": "Discussion ends in {{seconds}}s, then the lecture continues"
     }
   },
   "actions": {
@@ -335,7 +373,18 @@
     "join": "Join",
     "skip": "Skip",
     "pause": "Pause",
-    "resume": "Resume"
+    "resume": "Resume",
+    "offerLabel": "{{name}} wants to start a discussion",
+    "autoSkipHint": "Skips automatically in {{seconds}} seconds",
+    "countdownPaused": "Countdown paused: choose when you are ready",
+    "question": "Question",
+    "joinTeacher": "Think along",
+    "teacherOfferLabel": "{{name}} asks a question",
+    "review": "Review",
+    "joinReview": "Go over it",
+    "reviewOfferLabel": "Quiz review",
+    "answerFirst": "I'll answer",
+    "listenFirst": "Hear the class first"
   },
   "voice": {
     "startListening": "Voice input",
@@ -368,6 +417,99 @@
     "chatPanel": {
       "expand": "Show conversation panel",
       "collapse": "Hide conversation panel"
+    },
+    "collapseSceneSidebar": "Collapse scene list",
+    "expandSceneSidebar": "Expand scene sidebar",
+    "sceneRail": "Scenes",
+    "sceneRailItem": "Page {{n}}: {{title}}",
+    "headerMenu": "More: language, theme, settings, Pro mode, export",
+    "exportMenu": "Export",
+    "expandInteractionPanel": "Expand interaction panel",
+    "pageCounter": "Page {{current}} / {{total}}",
+    "previousScene": "Previous scene",
+    "nextScene": "Next scene",
+    "play": "Play",
+    "pause": "Pause",
+    "pauseAnswer": "Pause answer",
+    "resumeAnswer": "Resume answer",
+    "playbackSpeed": "Playback speed",
+    "playbackMenu": "More: playback speed, volume, auto-play",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "volume": "Volume",
+    "whiteboardToggle": "Whiteboard",
+    "caption": {
+      "lecturing": "Explaining",
+      "paused": "Paused, your turn to speak",
+      "answering": "Answering",
+      "discussing": "Discussing",
+      "resumeIn": "Lecture resumes in {{seconds}}s",
+      "answeringYou": "Answering your question",
+      "drawing": "Writing on the board"
+    },
+    "pip": {
+      "badge": "Slides · page {{n}}",
+      "return": "Back to slides",
+      "returnLabel": "Back to slides (page {{n}})"
+    },
+    "composer": {
+      "raiseHand": "Raise hand",
+      "raiseHandHint": "Raise your hand: the teacher calls on you after this sentence",
+      "raiseHandHintAssistant": "Raise your hand: the teaching assistant answers in the Interaction panel while the teacher keeps teaching",
+      "raiseHandInLiveSession": "You can speak directly during Q&A",
+      "lowerHand": "Lower",
+      "lowerHandHint": "Lower your hand and take the question back",
+      "cuePlaceholder": "Say or type your question",
+      "answerPlaceholder": "Say or type your answer",
+      "cueStatus": "Your turn to speak · class is paused",
+      "cueAsked": "{{name}} is waiting for your answer",
+      "cueHandBack": "Your turn · say whatever is on your mind",
+      "send": "Send",
+      "cancelRecording": "Cancel recording",
+      "handRaised": "Hand raised · you're up when this sentence ends",
+      "handRaisedStep": "Hand raised · you're up when this step ends",
+      "handRaisedAssistant": "Hand raised · the teaching assistant answers you in the Interaction panel",
+      "raisedPlaceholder": "You can write your question first...",
+      "followUpPlaceholder": "Ask a follow-up...",
+      "referencePlaceholder": "{{type}}: what would you like to ask about it?",
+      "mentionMenu": "Who to ask",
+      "mentionPlaceholder": "Type a question, or @ someone to ask them",
+      "handLowered": "Hand lowered"
+    },
+    "handRaise": {
+      "raised": "You raised your hand",
+      "aheadOfDiscussion": "You raised your hand; {{name}}'s discussion comes after you",
+      "calledBy": "{{name}} asks you to speak",
+      "pendingQuestion": "Queued · answered when this sentence ends",
+      "pendingQuestionStep": "Queued · answered when this step ends",
+      "assistantPrompt": "Tell me your question and I'll help you with it.",
+      "assistantAnswering": "The teaching assistant is answering…",
+      "agentAnswering": "{{name}} is answering…",
+      "askedBy": "{{name}} asks you: {{prompt}}",
+      "handBack": "{{name}} passes it to you",
+      "cueReplies": {
+        "think": "Let me think…",
+        "unsure": "I'm not sure",
+        "hint": "Give me a hint"
+      }
+    },
+    "participants": {
+      "label": "Participants",
+      "online": "{{count}} online",
+      "speaking": "Speaking",
+      "answering": "Answering",
+      "wantsToSpeak": "Wants to speak",
+      "handRaised": "Hand raised",
+      "more": "{{count}} more participants",
+      "cardLabel": "{{name}}, {{status}}",
+      "askThem": "Ask {{name}}"
+    },
+    "courseComplete": "Course complete",
+    "proModeDisabledHint": "Editing isn't available on this page — open a course slide to edit with Pro mode.",
+    "ownClassmates": {
+      "title": "This course brings its own classmates",
+      "description": "Your preset classmates are kept for new courses and for courses without classmates of their own.",
+      "alwaysPreset": "Always use my preset classmates"
     }
   },
   "edit": {
@@ -810,7 +952,14 @@
     "mobileEmpty": "No board notes yet",
     "mobileEmptyHint": "Derivations, formulas and diagrams the teacher adds will appear here",
     "zoomIn": "Zoom in",
-    "zoomOut": "Zoom out"
+    "zoomOut": "Zoom out",
+    "drawing": "{{name}} is drawing",
+    "drawingAnonymous": "Drawing on the board",
+    "zoom": "Zoom",
+    "fit": "Fit to window",
+    "historyWithCount": "History ({{count}})",
+    "undo": "Undo",
+    "restoreSnapshot": "Restore #{{index}}"
   },
   "quiz": {
     "title": "Quiz",
@@ -867,7 +1016,16 @@
     "startRecording": "Start recording",
     "raiseHand": "Raise hand",
     "lowerHand": "Lower hand",
-    "handRaised": "Hand raised"
+    "handRaised": "Hand raised",
+    "classMembers": "Class members",
+    "classMoment": "Class moment",
+    "stopQA": "Stop Q&A",
+    "handRaisedQueued": "Hand raised — the teacher will answer after this sentence",
+    "handRaisedQueuedStep": "Hand raised — the teacher will answer after this step",
+    "handRaisedDelivered": "Your question has been sent",
+    "cancelQueuedQuestion": "Cancel",
+    "queuedQuestionNotSent": "Your raised-hand question wasn't sent",
+    "queuedQuestionRestored": "Restored your unsent question"
   },
   "pbl": {
     "emptyProject": "PBL project has not been generated yet. Please create via course generation.",
@@ -1153,7 +1311,10 @@
     "runOutlining": "Outlining…",
     "runAwaitingConfirmation": "Waiting for confirmation",
     "runGenerating": "Generating {{completed}}/{{total}}",
-    "runPaused": "Paused"
+    "runPaused": "Paused",
+    "moreActions": "More actions",
+    "openCourse": "Open course {{name}}",
+    "openFolder": "Open folder {{name}}"
   },
   "upload": {
     "courseMaterialFormats": "Supports {{formats}}",
@@ -1448,6 +1609,9 @@
     "systemSettings": "System",
     "assistantAnswersDuringLecture": "Assistant answers during lecture",
     "assistantAnswersDuringLectureDesc": "The assistant answers in the interaction panel while the teacher keeps lecturing",
+    "syncToDesktop": "Sync to desktop",
+    "syncToDesktopSuccess": "Model settings synced to the desktop app",
+    "syncToDesktopFailed": "Could not sync model settings to the desktop app",
     "importFromClipboard": "Import from Clipboard",
     "baseUrlRegion": {
       "china": "China",
@@ -2002,7 +2166,8 @@
       "moreModels": "+ {{n}} models",
       "alsoProvides": "Also provides {{list}} with the same key.",
       "modelsRouting": "Models & default routing",
-      "viewStats": "View stats"
+      "viewStats": "View stats",
+      "keyStorage": "The key is kept on the server, encrypted, and never shown again. Connecting applies this plan’s recommended models to the course stages; if that would replace what a stage uses now (a model you picked or the server’s default), you are asked first."
     },
     "skills": {
       "nav": "Skills",
@@ -2010,8 +2175,10 @@
       "description": "Browse the skills installed for your account, inspect a skill, and download it as a zip to share or back up.",
       "mySkills": "My skills",
       "builtinSkills": "Built-in skills",
+      "publicSkills": "Local public skills",
       "emptyMySkills": "No skills of your own yet — ask the agent in a chat to create one from history.",
       "emptyBuiltinSkills": "No built-in skills are available.",
+      "emptyPublicSkills": "No local public skills were discovered.",
       "listFailed": "Could not load the skill list",
       "retry": "Retry",
       "badgeBuiltin": "Built-in",
@@ -2022,6 +2189,7 @@
       "detailFailed": "Could not load the skill details",
       "contentLabel": "Content",
       "builtinDetailNote": "This skill ships with OpenMAIC. Download it to import into another agent workspace.",
+      "publicDetailNote": "This skill was discovered from a local public skill directory. It is read-only and not bundled with OpenMAIC.",
       "upload": "Upload",
       "uploading": "Uploading…",
       "uploadFailed": "Could not upload the skill. Check the file and try again.",
@@ -2394,6 +2562,25 @@
     "webFetchSharedKeyHint": "This key is also used for chat with this provider. Changing or removing it affects chat.",
     "autoConfirmRecommended": "Auto-confirm recommended answers",
     "autoConfirmRecommendedDesc": "When the workbench agent asks a question and recommends an option, choose it after a short countdown if you don't respond. Any interaction stops the countdown.",
+    "themeWithCurrent": "Theme: {{theme}}",
+    "autoAgentCountAuto": "Let AI decide",
+    "classAtmosphere": "Class atmosphere",
+    "classAtmosphereDesc": "What kind of classmates are generated",
+    "classAtmosphereOptions": {
+      "focused": "Quiet & focused",
+      "conversational": "Give-and-take",
+      "lively": "Lively"
+    },
+    "classroomSection": "Classroom",
+    "teacherMayCallOnLearner": "Let the teacher call on me",
+    "teacherMayCallOnLearnerDesc": "When on, the teacher may put a question to you by name, as with your classmates. When off, the teacher asks the whole class and never singles you out.",
+    "presetAgentsInGeneratedCourses": "Always use my preset classmates",
+    "presetAgentsInGeneratedCoursesDesc": "When on, courses generated with their own classmates also use the classmates you picked on the home page. When off, those courses are taught by their own classmates.",
+    "resetSuccess": "Successfully reset to default configuration",
+    "saveSuccess": "Settings saved",
+    "saveFailed": "Failed to save settings, please try again",
+    "qwenCloneRefText": "Enter the verbatim transcript of the reference audio",
+    "providerVeo": "Veo (Google)",
     "account": {
       "nav": "Account",
       "loading": "Loading account…",
@@ -2678,6 +2865,7 @@
       "noSkillsAvailable": "No skills available",
       "userSkillsGroup": "My Skills",
       "builtinSkillsGroup": "Built-in Skills",
+      "publicSkillsGroup": "Local Public Skills",
       "skillsLoadFailed": "Skills failed to load. Click to retry",
       "retrySkills": "Retry",
       "noSkillMatch": "No Skills match “{{query}}”",

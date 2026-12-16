@@ -21,6 +21,8 @@ export type EngineMode = 'idle' | 'playing' | 'paused' | 'live';
 export type TopicState = 'active' | 'pending' | 'closed';
 
 /** Trigger event (for proactive discussion card) */
+export type DiscussionOutcome = 'joined' | 'skipped' | 'auto_skipped' | 'not_shown';
+
 export interface TriggerEvent {
   id: string;
   question: string;
@@ -49,6 +51,7 @@ export interface PlaybackEngineCallbacks {
   onEffectFire?: (effect: Effect) => void;
 
   // Proactive discussion
+  onDiscussionOutcome?: (trigger: TriggerEvent, outcome: DiscussionOutcome) => void;
   onProactiveShow?: (trigger: TriggerEvent) => void;
   onProactiveHide?: () => void;
 

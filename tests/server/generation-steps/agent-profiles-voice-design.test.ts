@@ -34,7 +34,8 @@ function llmAgents(extra: Record<string, unknown>) {
       {
         name: 'Prof. Lin',
         role: 'teacher',
-        persona: 'A patient mentor.',
+        persona:
+          'A patient mentor who builds ideas from everyday examples. She invites the class to predict before explaining.',
         avatar: '/a.png',
         color: '#111111',
         priority: 10,
@@ -43,7 +44,8 @@ function llmAgents(extra: Record<string, unknown>) {
       {
         name: 'Sam',
         role: 'student',
-        persona: 'Curious learner.',
+        persona:
+          'A curious learner who tests each new idea with a concrete example. He asks a follow-up when a step feels too quick.',
         avatar: '/b.png',
         color: '#222222',
         priority: 5,
@@ -242,7 +244,8 @@ describe('agent profiles step — voiceDesign', () => {
           {
             name: 'Prof. Lin',
             role: 'teacher',
-            persona: 'A patient mentor.',
+            persona:
+              'A patient mentor who builds ideas from everyday examples. She invites the class to predict before explaining.',
             avatar: '/a.png',
             color: '#111111',
             priority: 10,
@@ -250,7 +253,8 @@ describe('agent profiles step — voiceDesign', () => {
           {
             name: 'Sam',
             role: 'student',
-            persona: 'Curious learner.',
+            persona:
+              'A curious learner who tests each new idea with a concrete example. He asks a follow-up when a step feels too quick.',
             avatar: '/b.png',
             color: '#222222',
             priority: 5,

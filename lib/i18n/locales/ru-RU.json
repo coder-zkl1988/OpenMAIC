@@ -8,7 +8,8 @@
     "errorPrefix": "Ошибка: ",
     "loadingClassroom": "Загрузка класса...",
     "retry": "Повторить",
-    "close": "Закрыть"
+    "close": "Закрыть",
+    "switchLanguage": "Сменить язык"
   },
   "home": {
     "resumeGeneration": "Продолжить генерацию",
@@ -242,6 +243,25 @@
     "noConversations": "Нет диалогов",
     "startConversation": "Введите сообщение, чтобы начать диалог",
     "noMessages": "Пока нет сообщений",
+    "actionTag": {
+      "group": "Whiteboard actions",
+      "spotlight": "Подсветка",
+      "laser": "Лазерная указка",
+      "play_video": "Воспроизвести видео",
+      "discussion": "Обсудить",
+      "wb_open": "Доска · Открыть",
+      "wb_close": "Доска · Закрыть",
+      "wb_clear": "Доска · Очистить",
+      "wb_delete": "Доска · Удалить",
+      "wb_draw_text": "Доска · Текст",
+      "wb_draw_shape": "Доска · Фигура",
+      "wb_draw_chart": "Доска · Диаграмма",
+      "wb_draw_latex": "Доска · Формула",
+      "wb_draw_table": "Доска · Таблица",
+      "wb_draw_line": "Доска · Линия",
+      "wb_draw_code": "Доска · Код",
+      "wb_edit_code": "Доска · Изменить код"
+    },
     "ended": "завершено",
     "unknown": "Неизвестно",
     "stopDiscussion": "Завершить обсуждение",
@@ -253,7 +273,8 @@
       "emptyAgentResponses": "Агенты вернули пустые ответы; обсуждение остановлено. Попробуйте ещё раз или проверьте настройки модели.",
       "streamInterrupted": "Поток данных неожиданно прервался; обсуждение не завершено. Попробуйте ещё раз.",
       "teacherNoResponse": "Преподаватель не ответил. Попробуйте ещё раз.",
-      "teacherIncomplete": "Преподаватель не смог завершить ответ. Попробуйте ещё раз."
+      "teacherIncomplete": "Преподаватель не смог завершить ответ. Попробуйте ещё раз.",
+      "modelBusy": "Сервис модели сейчас перегружен. Отправьте сообщение позже или выберите доступную модель в настройках моделей."
     },
     "elementReference": {
       "whiteboardChanged": "Элемент доски изменился или больше недоступен. Выберите его заново или удалите ссылку перед отправкой.",
@@ -275,7 +296,8 @@
     "interactiveMoreBelow": "Ниже есть ещё",
     "tabs": {
       "lecture": "Заметки",
-      "chat": "Чат"
+      "chat": "Взаимодействие",
+      "scenes": "Сцены"
     },
     "lectureNotes": {
       "empty": "Заметки появятся здесь после воспроизведения лекции",
@@ -283,13 +305,29 @@
       "pageLabel": "Страница {{n}}",
       "currentPage": "Текущая",
       "jumpToLine": "Jump to this line",
-      "jumpUnavailable": "Jump unavailable for this line"
+      "jumpUnavailable": "Jump unavailable for this line",
+      "discussNow": "Обсудить сейчас",
+      "discussNowBusy": "Сначала заверши текущий разговор",
+      "momentOutcome": {
+        "joined": "Присоединились",
+        "skipped": "Пропущено",
+        "autoSkipped": "Упущено",
+        "notShown": "Нет в этом классе"
+      }
     },
     "badge": {
       "qa": "Вопросы",
       "discussion": "ДИСКУС",
       "aside": "Ассистент",
-      "lecture": "ЛЕКЦ"
+      "lecture": "ЛЕКЦ",
+      "asideClassmate": "Шёпотом"
+    },
+    "panelLabel": "Взаимодействие на уроке",
+    "collapsePanel": "Свернуть панель взаимодействия",
+    "conversationLog": "История разговора",
+    "softCloseCountdown": {
+      "qa": "Вопросы завершатся через {{seconds}} с, затем лекция продолжится",
+      "discussion": "Обсуждение завершится через {{seconds}} с, затем лекция продолжится"
     }
   },
   "actions": {
@@ -335,7 +373,18 @@
     "join": "Присоединиться",
     "skip": "Пропустить",
     "pause": "Пауза",
-    "resume": "Продолжить"
+    "resume": "Продолжить",
+    "offerLabel": "{{name}} предлагает начать обсуждение",
+    "autoSkipHint": "Автоматический пропуск через {{seconds}} с",
+    "countdownPaused": "Отсчёт остановлен: выбери, когда будешь готов",
+    "question": "Вопрос",
+    "joinTeacher": "Подумать вместе",
+    "teacherOfferLabel": "{{name}} задаёт вопрос",
+    "review": "Разбор",
+    "joinReview": "Разобрать вместе",
+    "reviewOfferLabel": "Разбор теста",
+    "answerFirst": "Я отвечу",
+    "listenFirst": "Сначала послушать других"
   },
   "voice": {
     "startListening": "Голосовой ввод",
@@ -368,6 +417,99 @@
     "chatPanel": {
       "expand": "Показать панель беседы",
       "collapse": "Скрыть панель беседы"
+    },
+    "collapseSceneSidebar": "Свернуть список сцен",
+    "expandSceneSidebar": "Развернуть список сцен",
+    "sceneRail": "Сцены",
+    "sceneRailItem": "Страница {{n}}: {{title}}",
+    "headerMenu": "Ещё: язык, тема, настройки, режим Pro, экспорт",
+    "exportMenu": "Экспорт",
+    "expandInteractionPanel": "Развернуть панель взаимодействия",
+    "pageCounter": "Страница {{current}} / {{total}}",
+    "previousScene": "Предыдущая сцена",
+    "nextScene": "Следующая сцена",
+    "play": "Воспроизвести",
+    "pause": "Пауза",
+    "pauseAnswer": "Приостановить ответ",
+    "resumeAnswer": "Продолжить ответ",
+    "playbackSpeed": "Скорость воспроизведения",
+    "playbackMenu": "Ещё: скорость воспроизведения, громкость, автовоспроизведение",
+    "mute": "Выключить звук",
+    "unmute": "Включить звук",
+    "volume": "Громкость",
+    "whiteboardToggle": "Доска",
+    "caption": {
+      "lecturing": "Объясняет",
+      "paused": "Пауза — ваша очередь говорить",
+      "answering": "Отвечает",
+      "discussing": "Обсуждают",
+      "resumeIn": "Урок продолжится через {{seconds}} с",
+      "answeringYou": "Отвечает на ваш вопрос",
+      "drawing": "Пишет на доске"
+    },
+    "pip": {
+      "badge": "Слайды · страница {{n}}",
+      "return": "Вернуться к слайдам",
+      "returnLabel": "Вернуться к слайдам (страница {{n}})"
+    },
+    "composer": {
+      "raiseHand": "Поднять руку",
+      "raiseHandHint": "Поднять руку: преподаватель вызовет вас после этой фразы",
+      "raiseHandHintAssistant": "Поднять руку: ассистент ответит в панели взаимодействия, а преподаватель продолжит лекцию",
+      "raiseHandInLiveSession": "Во время вопросов можно говорить сразу",
+      "lowerHand": "Опустить",
+      "lowerHandHint": "Опустить руку и отозвать вопрос",
+      "cuePlaceholder": "Скажите или введите вопрос",
+      "answerPlaceholder": "Скажи или напиши свой ответ",
+      "cueStatus": "Ваша очередь · урок на паузе",
+      "cueAsked": "{{name}} ждёт твоего ответа",
+      "cueHandBack": "Твоя очередь · скажи, что думаешь",
+      "send": "Отправить",
+      "cancelRecording": "Отменить запись",
+      "handRaised": "Рука поднята · вас вызовут после этой фразы",
+      "handRaisedStep": "Рука поднята · вас вызовут после этого шага",
+      "handRaisedAssistant": "Рука поднята · ассистент ответит вам в панели взаимодействия",
+      "raisedPlaceholder": "Можно заранее написать вопрос...",
+      "followUpPlaceholder": "Задайте уточняющий вопрос...",
+      "referencePlaceholder": "{{type}}: что вы хотите об этом спросить?",
+      "mentionMenu": "Кого спросить",
+      "mentionPlaceholder": "Напиши вопрос или @, чтобы спросить кого-то",
+      "handLowered": "Рука опущена"
+    },
+    "handRaise": {
+      "raised": "Вы подняли руку",
+      "aheadOfDiscussion": "Вы подняли руку — обсуждение {{name}} будет после вас",
+      "calledBy": "{{name}} просит вас высказаться",
+      "pendingQuestion": "В очереди · ответ после этой фразы",
+      "pendingQuestionStep": "В очереди · ответ после этого шага",
+      "assistantPrompt": "Задайте свой вопрос, я помогу.",
+      "assistantAnswering": "Ассистент отвечает…",
+      "agentAnswering": "{{name}} отвечает…",
+      "askedBy": "{{name}} спрашивает тебя: {{prompt}}",
+      "handBack": "{{name}} передаёт слово тебе",
+      "cueReplies": {
+        "think": "Дай подумать…",
+        "unsure": "Я не уверен",
+        "hint": "Дай подсказку"
+      }
+    },
+    "participants": {
+      "label": "Участники",
+      "online": "В сети: {{count}}",
+      "speaking": "Говорит",
+      "answering": "Отвечает",
+      "wantsToSpeak": "Хочет высказаться",
+      "handRaised": "Рука поднята",
+      "more": "Ещё участников: {{count}}",
+      "cardLabel": "{{name}}, {{status}}",
+      "askThem": "Спросить: {{name}}"
+    },
+    "courseComplete": "Курс завершён",
+    "proModeDisabledHint": "Редактирование недоступно на этой странице — откройте слайд курса, чтобы редактировать в Pro-режиме.",
+    "ownClassmates": {
+      "title": "В этом курсе свои одноклассники",
+      "description": "Ваши предустановленные одноклассники сохранятся для новых курсов и курсов без собственных одноклассников.",
+      "alwaysPreset": "Всегда использовать моих предустановленных одноклассников"
     }
   },
   "edit": {
@@ -810,7 +952,14 @@
     "mobileEmpty": "На доске пока ничего нет",
     "mobileEmptyHint": "Здесь появятся выводы, формулы и схемы, которые добавит преподаватель",
     "zoomIn": "Увеличить",
-    "zoomOut": "Уменьшить"
+    "zoomOut": "Уменьшить",
+    "drawing": "{{name}} пишет на доске",
+    "drawingAnonymous": "Запись на доске",
+    "zoom": "Масштаб",
+    "fit": "По размеру окна",
+    "historyWithCount": "История ({{count}})",
+    "undo": "Отменить",
+    "restoreSnapshot": "Восстановить #{{index}}"
   },
   "quiz": {
     "title": "Тест",
@@ -867,7 +1016,16 @@
     "startRecording": "Начать запись",
     "raiseHand": "Поднять руку",
     "lowerHand": "Опустить руку",
-    "handRaised": "Рука поднята"
+    "handRaised": "Рука поднята",
+    "classMembers": "Участники класса",
+    "classMoment": "Событие урока",
+    "stopQA": "Завершить вопросы",
+    "handRaisedQueued": "Рука поднята — учитель ответит после этой фразы",
+    "handRaisedQueuedStep": "Рука поднята — учитель ответит после этого шага",
+    "handRaisedDelivered": "Ваш вопрос отправлен",
+    "cancelQueuedQuestion": "Отменить",
+    "queuedQuestionNotSent": "Вопрос с поднятой рукой не отправлен",
+    "queuedQuestionRestored": "Неотправленный вопрос восстановлен"
   },
   "pbl": {
     "emptyProject": "PBL-проект ещё не создан. Создайте его через генерацию курса.",
@@ -1153,7 +1311,10 @@
     "runOutlining": "Составление плана…",
     "runAwaitingConfirmation": "Ожидает подтверждения",
     "runGenerating": "Генерация {{completed}}/{{total}}",
-    "runPaused": "Приостановлено"
+    "runPaused": "Приостановлено",
+    "moreActions": "Ещё действия",
+    "openCourse": "Открыть курс {{name}}",
+    "openFolder": "Открыть папку {{name}}"
   },
   "upload": {
     "courseMaterialFormats": "Поддерживаются: {{formats}}",
@@ -2002,7 +2163,8 @@
       "moreModels": "ещё {{n}}",
       "alsoProvides": "Тот же ключ также даёт: {{list}}.",
       "modelsRouting": "Модели и маршрутизация по умолчанию",
-      "viewStats": "Смотреть статистику"
+      "viewStats": "Смотреть статистику",
+      "keyStorage": "Ключ хранится на сервере в зашифрованном виде и больше не показывается. При подключении к этапам курса применяются рекомендуемые модели тарифа; если при этом заменится то, что этап использует сейчас (выбранная вами модель или значение сервера по умолчанию), сначала будет запрошено подтверждение."
     },
     "skills": {
       "nav": "Навыки",
@@ -2029,7 +2191,10 @@
       "deleting": "Удаление…",
       "deleteTitle": "Удалить навык?",
       "deleteConfirm": "Навык будет удалён из вашей учётной записи. Это действие нельзя отменить.",
-      "deleteFailed": "Не удалось удалить навык. Повторите попытку."
+      "deleteFailed": "Не удалось удалить навык. Повторите попытку.",
+      "publicSkills": "Local public skills",
+      "emptyPublicSkills": "No local public skills were discovered.",
+      "publicDetailNote": "This skill was discovered from a local public skill directory. It is read-only and not bundled with OpenMAIC."
     },
     "ttsBrowserNativeTimelineNotice": "Встроенный в браузер TTS не поддерживает функции аудио на таймлайне редактора (прослушивание, повторная генерация и массовая озвучка). Переключитесь на управляемый TTS-провайдер, чтобы генерировать и управлять аудио для каждой строки.",
     "courseModels": {
@@ -2394,6 +2559,28 @@
     "webFetchSharedKeyHint": "Этот ключ также используется для чата с этим провайдером. Его изменение или удаление влияет на чат.",
     "autoConfirmRecommended": "Автоматически подтверждать рекомендуемые ответы",
     "autoConfirmRecommendedDesc": "Если агент задаёт вопрос с рекомендуемым вариантом и вы не отвечаете, он выбирается после короткого отсчёта. Любое действие останавливает отсчёт.",
+    "syncToDesktop": "Sync to desktop",
+    "syncToDesktopSuccess": "Model settings synced to the desktop app",
+    "syncToDesktopFailed": "Could not sync model settings to the desktop app",
+    "themeWithCurrent": "Тема: {{theme}}",
+    "autoAgentCountAuto": "Решает ИИ",
+    "classAtmosphere": "Атмосфера класса",
+    "classAtmosphereDesc": "Каких одноклассников создать",
+    "classAtmosphereOptions": {
+      "focused": "Тихий и сосредоточенный",
+      "conversational": "Живой обмен",
+      "lively": "Шумный"
+    },
+    "classroomSection": "Урок",
+    "teacherMayCallOnLearner": "Разрешить учителю вызывать меня",
+    "teacherMayCallOnLearnerDesc": "Если включено, учитель может задать вопрос лично тебе, как и одноклассникам. Если выключено, учитель обращается ко всему классу и никогда не вызывает тебя отдельно.",
+    "presetAgentsInGeneratedCourses": "Всегда использовать моих предустановленных одноклассников",
+    "presetAgentsInGeneratedCoursesDesc": "Если включено, курсы со своими одноклассниками тоже используют одноклассников, выбранных на главной странице. Если выключено, такие курсы ведут их собственные одноклассники.",
+    "resetSuccess": "Настройки по умолчанию восстановлены",
+    "saveSuccess": "Настройки сохранены",
+    "saveFailed": "Не удалось сохранить настройки, попробуйте снова",
+    "qwenCloneRefText": "Enter the verbatim transcript of the reference audio",
+    "providerVeo": "Veo (Google)",
     "account": {
       "nav": "Аккаунт",
       "loading": "Загрузка аккаунта…",
@@ -2682,7 +2869,8 @@
       "retrySkills": "重试",
       "noSkillMatch": "没有匹配“{{query}}”的 Skill",
       "launchPlaceholder": "Опишите учебный опыт, который хотите создать",
-      "launchSend": "Начать сборку"
+      "launchSend": "Начать сборку",
+      "publicSkillsGroup": "Local Public Skills"
     },
     "nav": {
       "search": "Поиск",

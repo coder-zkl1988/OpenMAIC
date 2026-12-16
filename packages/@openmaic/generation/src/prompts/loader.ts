@@ -18,6 +18,14 @@ const PROMPT_VARIABLE_DEFAULTS = {
   'requirements-to-outlines': {
     videoAspectRatios: formatOutlineAspectRatios(),
   },
+  'slide-actions': {
+    classMoments: '',
+    earlierKeyPoints: '',
+  },
+  'interactive-actions': {
+    classMoments: '',
+    userProfile: '',
+  },
   'pbl-actions': {
     projectSummary:
       '(No generated milestones are available; introduce the project topic without inventing any.)',

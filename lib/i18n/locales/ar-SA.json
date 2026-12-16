@@ -8,7 +8,8 @@
     "errorPrefix": "خطأ: ",
     "loadingClassroom": "جارٍ تحميل الفصل...",
     "retry": "إعادة المحاولة",
-    "close": "إغلاق"
+    "close": "إغلاق",
+    "switchLanguage": "تغيير اللغة"
   },
   "home": {
     "resumeGeneration": "متابعة الإنشاء",
@@ -242,6 +243,25 @@
     "noConversations": "لا توجد محادثات",
     "startConversation": "اكتب رسالة أدناه لبدء المحادثة",
     "noMessages": "لا توجد رسائل بعد",
+    "actionTag": {
+      "group": "Whiteboard actions",
+      "spotlight": "تسليط الضوء",
+      "laser": "مؤشر ليزر",
+      "play_video": "تشغيل الفيديو",
+      "discussion": "مناقشة",
+      "wb_open": "السبورة · فتح",
+      "wb_close": "السبورة · إغلاق",
+      "wb_clear": "السبورة · مسح",
+      "wb_delete": "السبورة · حذف",
+      "wb_draw_text": "السبورة · نص",
+      "wb_draw_shape": "السبورة · شكل",
+      "wb_draw_chart": "السبورة · مخطط",
+      "wb_draw_latex": "السبورة · معادلة",
+      "wb_draw_table": "السبورة · جدول",
+      "wb_draw_line": "السبورة · خط",
+      "wb_draw_code": "السبورة · كود",
+      "wb_edit_code": "السبورة · تعديل الكود"
+    },
     "ended": "انتهت",
     "unknown": "غير معروف",
     "stopDiscussion": "إيقاف النقاش",
@@ -253,7 +273,8 @@
       "emptyAgentResponses": "أعاد الوكلاء استجابات فارغة; توقف النقاش. حاول مرة أخرى أو راجع إعدادات النموذج.",
       "streamInterrupted": "انتهى تدفق البيانات بشكل غير متوقع; لم يكتمل النقاش. يرجى المحاولة مرة أخرى.",
       "teacherNoResponse": "لم يرد المعلم. يُرجى المحاولة مرة أخرى.",
-      "teacherIncomplete": "لم يتمكن المعلم من إكمال الرد. يُرجى المحاولة مرة أخرى."
+      "teacherIncomplete": "لم يتمكن المعلم من إكمال الرد. يُرجى المحاولة مرة أخرى.",
+      "modelBusy": "خدمة النموذج مشغولة حاليًا. أرسل رسالتك مرة أخرى لاحقًا، أو اختر نموذجًا متاحًا في إعدادات النماذج."
     },
     "elementReference": {
       "whiteboardChanged": "تغيّر عنصر السبورة المشار إليه أو لم يعد متاحًا. اختره مجددًا أو أزل الإشارة قبل الإرسال.",
@@ -275,7 +296,8 @@
     "interactiveMoreBelow": "يوجد المزيد بالأسفل",
     "tabs": {
       "lecture": "الملاحظات",
-      "chat": "المحادثة"
+      "chat": "التفاعل",
+      "scenes": "المشاهد"
     },
     "lectureNotes": {
       "empty": "ستظهر الملاحظات هنا بعد تشغيل المحاضرة",
@@ -283,13 +305,29 @@
       "pageLabel": "الصفحة {{n}}",
       "currentPage": "الحالية",
       "jumpToLine": "Jump to this line",
-      "jumpUnavailable": "Jump unavailable for this line"
+      "jumpUnavailable": "Jump unavailable for this line",
+      "discussNow": "ناقِشه الآن",
+      "discussNowBusy": "أنهِ المحادثة الجارية أولًا",
+      "momentOutcome": {
+        "joined": "انضممت",
+        "skipped": "تم التخطي",
+        "autoSkipped": "فاتك",
+        "notShown": "ليس في هذا الصف"
+      }
     },
     "badge": {
       "qa": "أسئلة",
       "discussion": "نقاش",
       "aside": "مساعدة",
-      "lecture": "محاضرة"
+      "lecture": "محاضرة",
+      "asideClassmate": "حديث جانبي"
+    },
+    "panelLabel": "تفاعل الصف",
+    "collapsePanel": "طي لوحة التفاعل",
+    "conversationLog": "سجل المحادثة",
+    "softCloseCountdown": {
+      "qa": "ستنتهي الأسئلة خلال {{seconds}} ث، ثم يُستأنف الدرس",
+      "discussion": "ستنتهي المناقشة خلال {{seconds}} ث، ثم يُستأنف الدرس"
     }
   },
   "actions": {
@@ -335,7 +373,18 @@
     "join": "انضمام",
     "skip": "تخطي",
     "pause": "إيقاف مؤقت",
-    "resume": "استئناف"
+    "resume": "استئناف",
+    "offerLabel": "{{name}} يريد بدء نقاش",
+    "autoSkipHint": "سيتم التخطي تلقائيًا بعد {{seconds}} ثوانٍ",
+    "countdownPaused": "توقف العد التنازلي: اختر عندما تكون مستعدًا",
+    "question": "سؤال",
+    "joinTeacher": "فكّر معنا",
+    "teacherOfferLabel": "{{name}} يطرح سؤالًا",
+    "review": "مراجعة",
+    "joinReview": "لنراجعها معًا",
+    "reviewOfferLabel": "مراجعة الاختبار",
+    "answerFirst": "سأجيب أنا",
+    "listenFirst": "أستمع إلى الصف أولًا"
   },
   "voice": {
     "startListening": "إدخال صوتي",
@@ -368,6 +417,99 @@
     "chatPanel": {
       "expand": "إظهار لوحة المحادثة",
       "collapse": "إخفاء لوحة المحادثة"
+    },
+    "collapseSceneSidebar": "طي قائمة المشاهد",
+    "expandSceneSidebar": "توسيع قائمة المشاهد",
+    "sceneRail": "المشاهد",
+    "sceneRailItem": "الصفحة {{n}}: {{title}}",
+    "headerMenu": "المزيد: اللغة والسمة والإعدادات ووضع Pro والتصدير",
+    "exportMenu": "تصدير",
+    "expandInteractionPanel": "توسيع لوحة التفاعل",
+    "pageCounter": "الصفحة {{current}} / {{total}}",
+    "previousScene": "المشهد السابق",
+    "nextScene": "المشهد التالي",
+    "play": "تشغيل",
+    "pause": "إيقاف مؤقت",
+    "pauseAnswer": "إيقاف الإجابة مؤقتًا",
+    "resumeAnswer": "استئناف الإجابة",
+    "playbackSpeed": "سرعة التشغيل",
+    "playbackMenu": "المزيد: سرعة التشغيل ومستوى الصوت والتشغيل التلقائي",
+    "mute": "كتم الصوت",
+    "unmute": "إلغاء كتم الصوت",
+    "volume": "مستوى الصوت",
+    "whiteboardToggle": "السبورة",
+    "caption": {
+      "lecturing": "يشرح الآن",
+      "paused": "متوقف مؤقتًا، حان دورك للتحدث",
+      "answering": "يجيب",
+      "discussing": "يناقش",
+      "resumeIn": "يُستأنف الدرس بعد {{seconds}} ث",
+      "answeringYou": "يجيب عن سؤالك",
+      "drawing": "يكتب على السبورة"
+    },
+    "pip": {
+      "badge": "الشرائح · الصفحة {{n}}",
+      "return": "العودة إلى الشرائح",
+      "returnLabel": "العودة إلى الشرائح (الصفحة {{n}})"
+    },
+    "composer": {
+      "raiseHand": "رفع اليد",
+      "raiseHandHint": "ارفع يدك: سيمنحك المعلم الكلمة بعد انتهاء هذه الجملة",
+      "raiseHandHintAssistant": "ارفع يدك: يجيب المساعد في لوحة التفاعل بينما يواصل المعلم الشرح",
+      "raiseHandInLiveSession": "يمكنك التحدث مباشرة أثناء الأسئلة",
+      "lowerHand": "إنزال",
+      "lowerHandHint": "أنزل يدك واسحب السؤال",
+      "cuePlaceholder": "قل سؤالك أو اكتبه",
+      "answerPlaceholder": "قل إجابتك أو اكتبها",
+      "cueStatus": "حان دورك للتحدث · الدرس متوقف مؤقتًا",
+      "cueAsked": "{{name}} ينتظر إجابتك",
+      "cueHandBack": "دورك · قل ما يخطر ببالك",
+      "send": "إرسال",
+      "cancelRecording": "إلغاء التسجيل",
+      "handRaised": "يدك مرفوعة · سيأتي دورك بعد هذه الجملة",
+      "handRaisedStep": "يدك مرفوعة · سيأتي دورك بعد هذه الخطوة",
+      "handRaisedAssistant": "يدك مرفوعة · سيجيبك المساعد في لوحة التفاعل",
+      "raisedPlaceholder": "يمكنك كتابة سؤالك مسبقًا...",
+      "followUpPlaceholder": "اطرح سؤال متابعة...",
+      "referencePlaceholder": "{{type}}: ماذا تريد أن تسأل عنه؟",
+      "mentionMenu": "من تسأل",
+      "mentionPlaceholder": "اكتب سؤالك، أو استخدم @ لتسأل شخصًا بعينه",
+      "handLowered": "تم إنزال اليد"
+    },
+    "handRaise": {
+      "raised": "رفعت يدك",
+      "aheadOfDiscussion": "رفعت يدك، ونقاش {{name}} يأتي بعدك",
+      "calledBy": "{{name}} يطلب منك التحدث",
+      "pendingQuestion": "في الانتظار · سيُجاب بعد هذه الجملة",
+      "pendingQuestionStep": "في الانتظار · سيُجاب بعد هذه الخطوة",
+      "assistantPrompt": "اطرح سؤالك وسأساعدك.",
+      "assistantAnswering": "المساعد يجيب…",
+      "agentAnswering": "{{name}} يجيب…",
+      "askedBy": "يسألك {{name}}: {{prompt}}",
+      "handBack": "{{name}} يترك لك الكلمة",
+      "cueReplies": {
+        "think": "دعني أفكر…",
+        "unsure": "لست متأكدًا",
+        "hint": "أعطني تلميحًا"
+      }
+    },
+    "participants": {
+      "label": "المشاركون",
+      "online": "{{count}} متصل الآن",
+      "speaking": "يتحدث",
+      "answering": "يجيب",
+      "wantsToSpeak": "يريد التحدث",
+      "handRaised": "رافع يده",
+      "more": "{{count}} مشاركين آخرين",
+      "cardLabel": "{{name}}، {{status}}",
+      "askThem": "اسأل {{name}}"
+    },
+    "courseComplete": "اكتملت الدورة",
+    "proModeDisabledHint": "التحرير غير متاح في هذه الصفحة — افتح شريحة من الدورة للتحرير باستخدام وضع Pro.",
+    "ownClassmates": {
+      "title": "لهذه الدورة زملاؤها الخاصون",
+      "description": "يُحتفظ بزملائك المحددين مسبقًا للدورات الجديدة وللدورات التي ليس لها زملاء خاصون.",
+      "alwaysPreset": "استخدم زملائي المحددين مسبقًا دائمًا"
     }
   },
   "edit": {
@@ -810,7 +952,14 @@
     "mobileEmpty": "لا توجد ملاحظات على السبورة بعد",
     "mobileEmptyHint": "ستظهر هنا الاشتقاقات والمعادلات والرسوم التي يضيفها المعلم",
     "zoomIn": "تكبير",
-    "zoomOut": "تصغير"
+    "zoomOut": "تصغير",
+    "drawing": "{{name}} يكتب على السبورة",
+    "drawingAnonymous": "جارٍ الكتابة على السبورة",
+    "zoom": "التكبير/التصغير",
+    "fit": "ملاءمة النافذة",
+    "historyWithCount": "السجل ({{count}})",
+    "undo": "تراجع",
+    "restoreSnapshot": "استعادة #{{index}}"
   },
   "quiz": {
     "title": "اختبار",
@@ -867,7 +1016,16 @@
     "startRecording": "بدء التسجيل",
     "raiseHand": "رفع اليد",
     "lowerHand": "خفض اليد",
-    "handRaised": "تم رفع اليد"
+    "handRaised": "تم رفع اليد",
+    "classMembers": "أعضاء الصف",
+    "classMoment": "لحظة صفية",
+    "stopQA": "إنهاء الأسئلة",
+    "handRaisedQueued": "رفعت يدك — سيجيبك المعلم بعد انتهاء هذه الجملة",
+    "handRaisedQueuedStep": "رفعت يدك — سيجيبك المعلم بعد انتهاء هذه الخطوة",
+    "handRaisedDelivered": "تم إرسال سؤالك",
+    "cancelQueuedQuestion": "إلغاء",
+    "queuedQuestionNotSent": "لم يتم إرسال سؤالك برفع اليد",
+    "queuedQuestionRestored": "تمت استعادة سؤالك غير المرسل"
   },
   "pbl": {
     "emptyProject": "لم يتم توليد مشروع التعلم القائم على المشاريع بعد. يرجى إنشاؤه عبر توليد المقرر.",
@@ -1153,7 +1311,10 @@
     "runOutlining": "جارٍ إعداد المخطط…",
     "runAwaitingConfirmation": "بانتظار التأكيد",
     "runGenerating": "جارٍ التوليد {{completed}}/{{total}}",
-    "runPaused": "متوقف مؤقتًا"
+    "runPaused": "متوقف مؤقتًا",
+    "moreActions": "إجراءات إضافية",
+    "openCourse": "فتح الدورة {{name}}",
+    "openFolder": "فتح المجلد {{name}}"
   },
   "upload": {
     "courseMaterialFormats": "الصيغ المدعومة: {{formats}}",
@@ -2002,7 +2163,8 @@
       "moreModels": "+{{n}} أخرى",
       "alsoProvides": "يوفّر المفتاح نفسه أيضًا {{list}}.",
       "modelsRouting": "النماذج والتوجيه الافتراضي",
-      "viewStats": "عرض الإحصاءات"
+      "viewStats": "عرض الإحصاءات",
+      "keyStorage": "يُحفظ المفتاح مشفّرًا على الخادم ولا يُعرض مرة أخرى. عند الاتصال تُطبَّق النماذج الموصى بها في هذه الخطة على مراحل الدورة؛ وإذا كان ذلك سيستبدل ما تستخدمه مرحلة الآن (نموذجًا اخترته أو قيمة الخادم الافتراضية)، فسيُطلب منك التأكيد أولًا."
     },
     "skills": {
       "nav": "المهارات",
@@ -2029,7 +2191,10 @@
       "deleting": "جارٍ الحذف…",
       "deleteTitle": "حذف المهارة؟",
       "deleteConfirm": "سيؤدي هذا إلى إزالة المهارة من حسابك، ولا يمكن التراجع عن هذا الإجراء.",
-      "deleteFailed": "تعذّر حذف المهارة. حاول مرة أخرى."
+      "deleteFailed": "تعذّر حذف المهارة. حاول مرة أخرى.",
+      "publicSkills": "Local public skills",
+      "emptyPublicSkills": "No local public skills were discovered.",
+      "publicDetailNote": "This skill was discovered from a local public skill directory. It is read-only and not bundled with OpenMAIC."
     },
     "ttsBrowserNativeTimelineNotice": "لا يدعم تحويل النص إلى كلام المدمج في المتصفح ميزات الصوت في الخط الزمني للمحرر (المعاينة وإعادة التوليد والتعليق الصوتي الجماعي). بدّل إلى مزود TTS مُدار لتوليد صوت كل سطر وإدارته.",
     "courseModels": {
@@ -2394,6 +2559,28 @@
     "webFetchSharedKeyHint": "يُستخدم هذا المفتاح أيضًا للدردشة مع هذا المزوّد. تغييره أو حذفه يؤثر في الدردشة.",
     "autoConfirmRecommended": "تأكيد الإجابات الموصى بها تلقائيًا",
     "autoConfirmRecommendedDesc": "عندما يطرح الوكيل سؤالًا مع خيار موصى به، يتم اختياره بعد عد تنازلي قصير إذا لم تستجب. أي تفاعل يوقف العد التنازلي.",
+    "syncToDesktop": "Sync to desktop",
+    "syncToDesktopSuccess": "Model settings synced to the desktop app",
+    "syncToDesktopFailed": "Could not sync model settings to the desktop app",
+    "themeWithCurrent": "المظهر: {{theme}}",
+    "autoAgentCountAuto": "يقرر الذكاء الاصطناعي",
+    "classAtmosphere": "أجواء الصف",
+    "classAtmosphereDesc": "أي نوع من الزملاء يُنشأ",
+    "classAtmosphereOptions": {
+      "focused": "هادئ ومركّز",
+      "conversational": "تبادل الأفكار",
+      "lively": "حيوي"
+    },
+    "classroomSection": "الفصل",
+    "teacherMayCallOnLearner": "السماح للمعلم بمناداتي",
+    "teacherMayCallOnLearnerDesc": "عند التفعيل، قد يوجّه إليك المعلم سؤالًا باسمك كما يفعل مع زملائك. عند الإيقاف، يسأل المعلم الصف كله ولا يخصّك بالسؤال.",
+    "presetAgentsInGeneratedCourses": "استخدم زملائي المحددين مسبقًا دائمًا",
+    "presetAgentsInGeneratedCoursesDesc": "عند التفعيل، تستخدم الدورات التي لها زملاء خاصون أيضًا الزملاء الذين اخترتهم في الصفحة الرئيسية. عند الإيقاف، يُدرِّس هذه الدورات زملاؤها الخاصون.",
+    "resetSuccess": "تمت إعادة التعيين للتكوين الافتراضي بنجاح",
+    "saveSuccess": "تم حفظ الإعدادات",
+    "saveFailed": "فشل حفظ الإعدادات، يرجى المحاولة مرة أخرى",
+    "qwenCloneRefText": "Enter the verbatim transcript of the reference audio",
+    "providerVeo": "Veo (Google)",
     "account": {
       "nav": "الحساب",
       "loading": "جارٍ تحميل الحساب…",
@@ -2682,7 +2869,8 @@
       "retrySkills": "重试",
       "noSkillMatch": "没有匹配“{{query}}”的 Skill",
       "launchPlaceholder": "صِف تجربة التعلم التي تريد إنشاءها",
-      "launchSend": "بدء الإنشاء"
+      "launchSend": "بدء الإنشاء",
+      "publicSkillsGroup": "Local Public Skills"
     },
     "nav": {
       "search": "بحث",

@@ -32,7 +32,7 @@ import {
 import { keepUnimported } from '@/lib/legacy-browser-import/model-settings-unimported';
 
 /** Persisted-blob version for zustand's `persist` `migrate` ladder. */
-const SETTINGS_PERSIST_VERSION = 7;
+const SETTINGS_PERSIST_VERSION = 8;
 
 /**
  * Bound after the store exists; see `onWriteRefused` for why it is not inlined.
@@ -321,9 +321,10 @@ export const useSettingsStore = create<SettingsState>()(
       ownClassmatesNoticeSeen: false,
 
       // Layout preferences
-      sidebarCollapsed: true,
+      // Keep the page list visible on first load so slide previews are discoverable.
+      sidebarCollapsed: false,
       sidebarWidth: 220,
-      chatAreaCollapsed: true,
+      chatAreaCollapsed: false,
       chatAreaWidth: 320,
       dockHeight: DOCK_DEFAULT_HEIGHT,
       dockCollapsed: false,
@@ -412,6 +413,9 @@ export const useSettingsStore = create<SettingsState>()(
         if (version < 7 && typeof state.editRailWidth === 'number') {
           next.sidebarWidth = state.editRailWidth;
         }
+        // v8 moves the question composer into the interaction panel. Show its new
+        // location on the first visit after upgrading, then respect the saved choice.
+        if (version < 8) next.chatAreaCollapsed = false;
         return next;
       },
       // Only known preference fields reach the state; anything else a blob

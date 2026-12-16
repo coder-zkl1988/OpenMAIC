@@ -32,6 +32,7 @@ const eslintConfig = defineConfig([
     '.next/**',
     'out/**',
     'build/**',
+    'dist/**',
     'next-env.d.ts',
     // Third-party / vendored packages (not our code):
     'packages/docs/**',
@@ -665,6 +666,12 @@ const eslintConfig = defineConfig([
     ],
     rules: {
       'no-restricted-syntax': ['error', ...AI_SDK_DYNAMIC_IMPORT_BAN],
+    },
+  },
+  {
+    files: ['desktop/**/*.cjs'],
+    rules: {
+      '@typescript-eslint/no-require-imports': 'off',
     },
   },
 ]);

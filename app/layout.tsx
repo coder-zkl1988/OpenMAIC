@@ -15,6 +15,7 @@ import { AgentRegistryInit } from '@/components/agent-registry-init';
 import { ModelSettingsInit } from '@/components/model-settings-init';
 import { StorageHealthNotice } from '@/components/storage-health-notice';
 import { AccessCodeGuard } from '@/components/access-code-guard';
+import { DesktopSettingsBridge } from '@/components/desktop-settings-bridge';
 import { WorkbenchShellExtensionsProvider } from '@/lib/workbench/shell-extensions';
 import { loadLocaleResource } from '@/lib/i18n/load-resource';
 import { LOCALE_COOKIE, resolveRequestLocale } from '@/lib/i18n/resolve-locale';
@@ -48,6 +49,11 @@ import './slide-fonts';
  */
 const THEME_INIT_SCRIPT = `try{var t=localStorage.getItem('theme');if(t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}`;
 
+// Electron's isolated preload exposes this flag before any page scripts run.
+// Mark the document before paint so full-height routes reserve the in-page
+// titlebar from their first layout pass.
+const DESKTOP_INIT_SCRIPT = `if(window.openmaicDesktop?.isDesktop)document.documentElement.dataset.openmaicDesktop=window.openmaicDesktop.platform`;
+
 // Keep the browser's default cutout avoidance: full-screen routes such as
 // classroom do not yet pad their controls for edge-to-edge rendering.
 export const viewport: Viewport = {
@@ -80,16 +86,21 @@ export default async function RootLayout({
     <html lang={locale} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: DESKTOP_INIT_SCRIPT }} />
       </head>
       <body
         className={`${GeistSans.variable} ${GeistMono.variable} antialiased`}
         suppressHydrationWarning
       >
+        <div className="desktop-titlebar" aria-hidden="true">
+          OpenMAIC
+        </div>
         <AdaptiveProvider initialMobileLayout={initialMobileLayout}>
           <ThemeProvider>
             <I18nProvider initialLocale={locale} initialResources={resources}>
               <ModelSettingsInit />
               <AgentRegistryInit />
+              <DesktopSettingsBridge />
               {/* The workspace shell's host extension slots, empty upstream. A
                   deployment that adds rail entries, account menu items or an
                   account summary provides them here (see

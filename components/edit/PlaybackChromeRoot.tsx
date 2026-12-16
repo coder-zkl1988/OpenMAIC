@@ -54,13 +54,35 @@ import { loadQuizAttemptState } from '@/lib/quiz/runtime';
 import { useCanvasStore } from '@/lib/store/canvas';
 import { useSettingsStore } from '@/lib/store/settings';
 import { useI18n } from '@/lib/hooks/use-i18n';
+import { SlideThumbnail } from '@/components/slide-renderer/SlideThumbnail';
 import { SceneSidebar } from '@/components/stage/scene-sidebar';
 import { isTextEntryTarget } from '@/components/stage/page-rail';
 import { Header } from '@/components/header';
 import { CanvasArea } from '@/components/canvas/canvas-area';
 import { Roundtable } from '@/components/roundtable';
 import { PlaybackEngine, computePlaybackView, shouldAutoResumeLecture } from '@/lib/playback';
-import { pickAssistantAgent, shouldAssistantAnswer } from '@/lib/playback/assistant-aside';
+import { ClassroomMoment } from '@/components/classroom/interaction/classroom-moment';
+import { Participants } from '@/components/classroom/interaction/participants';
+import { ClassmateAskContext } from '@/components/classroom/interaction/classmate-card';
+import { Composer, type ComposerHandle } from '@/components/classroom/interaction/composer';
+import type { QueuedQuestionState } from '@/components/classroom/interaction/use-queued-question-effects';
+import { createPortal } from 'react-dom';
+import {
+  PresentationDock,
+  type PresentationDockHandle,
+} from '@/components/classroom/presentation-dock';
+import { useComposerHost, ComposerSlot } from '@/components/classroom/interaction/composer-slot';
+import { CaptionStrip } from '@/components/classroom/caption-strip';
+import { ControlBar } from '@/components/classroom/control-bar';
+import { usePlaybackControls } from '@/components/canvas/use-playback-controls';
+import { mentionRoster, resolveAddressedAgentIds } from '@/lib/chat/agent-mention';
+import {
+  getSessionStorage,
+  saveRaisedHandDraft,
+  takeRaisedHandDraft,
+} from '@/lib/playback/raised-hand-draft';
+import { classifyLectureMoment } from '@/lib/chat/moment-kind';
+import { pickAssistantAgent, resolveAsideAgent } from '@/lib/playback/assistant-aside';
 import type { EngineMode, TriggerEvent, Effect, HandState } from '@/lib/playback';
 import {
   canJumpWithinReconstructablePrefix,
@@ -98,14 +120,19 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, PanelRightOpen, X } from 'lucide-react';
 import { VisuallyHidden } from 'radix-ui';
 import type { PPTElement } from '@openmaic/dsl';
 import {
   getDisplayedWhiteboard,
   isWhiteboardReferenceAvailable,
 } from '@/lib/whiteboard/element-reference';
-import type { ChatInputAttribution, ElementReference } from '@/lib/types/chat';
+import type {
+  ChatInputAttribution,
+  DiscussionMomentKind,
+  ElementReference,
+  LearnerStance,
+} from '@/lib/types/chat';
 import type {
   PlaybackInteractiveComponentPick,
   PlaybackInteractivePickerState,
@@ -311,6 +338,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     const sceneSwitchConfirmingRef = useRef(false);
     const [landscapeRequested, setLandscapeRequested] = useState(false);
     const [isPresenting, setIsPresenting] = useState(false);
+    const [windowPresentation, setWindowPresentation] = useState(false);
     const [controlsVisible, setControlsVisible] = useState(true);
     const [isPresentationInteractionActive, setIsPresentationInteractionActive] = useState(false);
 
@@ -343,8 +371,34 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
       [agentsRecord, selectedAgentIds],
     );
     const assistantAgent = useMemo(() => pickAssistantAgent(selectedAgents), [selectedAgents]);
+    const mobileMention = useRef<((name: string) => void) | null>(null);
+    const composerRef = useRef<ComposerHandle>(null);
+    const presentationDockRef = useRef<PresentationDockHandle>(null);
+    const composerHost = useComposerHost();
+    const [isComposing, setIsComposing] = useState(false);
+    const [asideAgentId, setAsideAgentId] = useState<string | null>(null);
+    const [queuedQuestion, setQueuedQuestion] = useState<QueuedQuestionState | null>(null);
+    const questionSequence = useRef(0);
+    const momentChoice = useRef<{
+      learnerStance?: LearnerStance;
+      momentKind?: DiscussionMomentKind;
+    }>({});
+    const pausedForVoice = useRef(false);
+    const classroomId = stage?.id;
+    useEffect(() => {
+      if (!classroomId || queuedQuestion?.status !== 'queued') return;
+      const saveUnsent = () =>
+        saveRaisedHandDraft(getSessionStorage(), classroomId, queuedQuestion.text);
+      window.addEventListener('pagehide', saveUnsent);
+      return () => window.removeEventListener('pagehide', saveUnsent);
+    }, [classroomId, queuedQuestion]);
+
+    const roster = useMemo(
+      () => mentionRoster(selectedAgentIds, (id) => agentsRecord[id], t),
+      [selectedAgentIds, agentsRecord, t],
+    );
     const assistantRouteOpen = Boolean(assistantAsideSessionId || assistantHandRaised);
-    const routeQuestionToAssistant = shouldAssistantAnswer({
+    const asideRoute = {
       enabled: assistantAnswersDuringLecture,
       assistantAgentId: assistantAgent?.id ?? null,
       asideOpen: assistantRouteOpen,
@@ -353,7 +407,10 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
         engineMode === 'live' || chatSessionType === 'qa' || chatSessionType === 'discussion',
       teacherHandPending: handState !== null,
       pausedForVoice: false,
-    });
+      asideAgentId,
+      presenting: isPresenting && !mobile,
+    };
+    const routeQuestionToAssistant = !!resolveAsideAgent(asideRoute);
 
     // Discussion TTS: audio indicator state
     const [audioIndicatorState, setAudioIndicatorState] = useState<AudioIndicatorState>('idle');
@@ -367,23 +424,6 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
         setAudioIndicatorState(state);
       },
     });
-
-    // Pick a student agent for discussion trigger (prioritize student > non-teacher > fallback)
-    const pickStudentAgent = useCallback((): string => {
-      const registry = useAgentRegistry.getState();
-      const agents = selectedAgentIds
-        .map((id) => registry.getAgent(id))
-        .filter((a): a is AgentConfig => a != null);
-      const students = agents.filter((a) => a.role === 'student');
-      if (students.length > 0) {
-        return students[Math.floor(Math.random() * students.length)].id;
-      }
-      const nonTeachers = agents.filter((a) => a.role !== 'teacher');
-      if (nonTeachers.length > 0) {
-        return nonTeachers[Math.floor(Math.random() * nonTeachers.length)].id;
-      }
-      return agents[0]?.id || 'default-1';
-    }, [selectedAgentIds]);
 
     const engineRef = useRef<PlaybackEngine | null>(null);
     const openCourseEndRef = useRef<(() => Promise<void>) | null>(null);
@@ -409,7 +449,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     const buildSendOptions = useCallback(
       (
         snapshot?: ElementReferenceSendSnapshot,
-        attribution?: ChatInputAttribution,
+        attribution?: ChatMessageSendOptions,
       ): ChatMessageSendOptions | undefined => {
         if (!snapshot) return attribution;
         return {
@@ -546,7 +586,9 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
       setChatSessionType(null);
       setIsDiscussionPaused(false);
       setHandState(null);
+      setQueuedQuestion(null);
       pendingInterruptOptionsRef.current = undefined;
+      pausedForVoice.current = false;
       setAssistantHandRaised(false);
       setAssistantAsideSpeech(null);
       setAssistantAsideThinking(null);
@@ -717,10 +759,14 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     }, [clearPresentationIdleTimer, isPresenting, isPresentationInteractionActive]);
 
     const togglePresentation = useCallback(async () => {
-      const stageElement = mobile
-        ? stageRef.current?.closest<HTMLElement>('[data-classroom-stage]')
-        : stageRef.current;
+      const stageElement =
+        stageRef.current?.closest<HTMLElement>('[data-classroom-stage]') ?? stageRef.current;
       if (!stageElement) return;
+      if (windowPresentation) {
+        setWindowPresentation(false);
+        setIsPresenting(false);
+        return;
+      }
 
       try {
         if (document.fullscreenElement === stageElement) {
@@ -737,22 +783,19 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
         // Escape is handled manually in our keydown handler instead
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         await (navigator as any).keyboard?.lock?.(['Escape']).catch(() => {});
-        if (!mobile) {
-          setSidebarCollapsed(true);
-          setChatAreaCollapsed(true);
-        }
       } catch {
-        // Firefox may deny fullscreen from certain keyboard events (e.g. F11)
-        console.warn('[Presentation] Fullscreen request denied — browser policy');
+        if (!mobile && !document.fullscreenElement) {
+          setWindowPresentation(true);
+          setIsPresenting(true);
+        }
       }
-    }, [mobile, setChatAreaCollapsed, setSidebarCollapsed]);
+    }, [mobile, windowPresentation]);
 
     useEffect(() => {
       const onFullscreenChange = () => {
         const active =
           document.fullscreenElement === stageRef.current ||
-          (mobile &&
-            document.fullscreenElement === stageRef.current?.closest('[data-classroom-stage]'));
+          document.fullscreenElement === stageRef.current?.closest('[data-classroom-stage]');
         setIsPresenting(active);
 
         if (!active) {
@@ -767,7 +810,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
 
       document.addEventListener('fullscreenchange', onFullscreenChange);
       return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
-    }, [clearPresentationIdleTimer, mobile]);
+    }, [clearPresentationIdleTimer]);
 
     useEffect(() => {
       if (!isPresenting) {
@@ -971,11 +1014,29 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
               );
             }
           },
+          onDiscussionOutcome: (trigger, outcome) => {
+            const sceneId = activeSceneIdRef.current;
+            if (sceneId)
+              chatAreaRef.current?.recordLectureMoment(
+                sceneId,
+                {
+                  id: trigger.id,
+                  type: 'discussion',
+                  topic: trigger.question,
+                  prompt: trigger.prompt,
+                  agentId: trigger.agentId,
+                },
+                { agentId: trigger.agentId, outcome },
+              );
+          },
           onProactiveShow: (trigger) => {
             if (!trigger.agentId) {
               // Mutate in-place so engine.currentTrigger also gets the agentId
               // (confirmDiscussion reads agentId from the same object reference)
-              trigger.agentId = pickStudentAgent();
+              const registry = useAgentRegistry.getState();
+              trigger.agentId = useSettingsStore
+                .getState()
+                .selectedAgentIds.find((id) => registry.getAgent(id)?.role === 'teacher');
             }
             setDiscussionTrigger(trigger);
           },
@@ -1012,6 +1073,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           onUserInterrupt: (text) => {
             // User interrupted → start a discussion via chat
             setHandState(null);
+            setQueuedQuestion((q) => (q?.status === 'queued' ? { ...q, status: 'delivered' } : q));
             const options = pendingInterruptOptionsRef.current;
             pendingInterruptOptionsRef.current = undefined;
             void chatAreaRef.current?.sendMessage(text, options);
@@ -1184,7 +1246,11 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     const handleDiscussionSSE = useCallback(
       async (topic: string, prompt?: string, agentId?: string) => {
         // Start discussion display in ChatArea (lecture speech is preserved independently)
+        const choice = momentChoice.current;
+        momentChoice.current = {};
+        setAssistantHandRaised(false);
         chatAreaRef.current?.startDiscussion({
+          ...choice,
           topic,
           prompt,
           agentId: agentId || 'default-1',
@@ -1832,6 +1898,30 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
         // A focused video or audio element seeks and sets its own volume with the arrow keys.
         if (event.key.startsWith('Arrow') && event.target instanceof HTMLMediaElement) return;
 
+        if (!mobile && isPresenting && ['t', 'v', 'h'].includes(event.key.toLowerCase())) {
+          event.preventDefault();
+          if (event.key.toLowerCase() === 'v') presentationDockRef.current?.toggleVoice();
+          else if (event.key.toLowerCase() === 'h') composerRef.current?.toggleHand();
+          else presentationDockRef.current?.openText();
+          return;
+        }
+        if (
+          !mobile &&
+          !isPresenting &&
+          mode === 'playback' &&
+          ['t', 'v', 'h'].includes(event.key.toLowerCase())
+        ) {
+          event.preventDefault();
+          setChatAreaCollapsed(false);
+          chatAreaRef.current?.switchToTab('chat');
+          requestAnimationFrame(() => {
+            const composer = composerRef.current;
+            if (event.key.toLowerCase() === 'h') composer?.toggleHand();
+            else if (event.key.toLowerCase() === 'v') composer?.toggleVoice();
+            else composer?.focus();
+          });
+          return;
+        }
         switch (event.key) {
           case 'ArrowLeft':
             if (!isPresenting) return;
@@ -1857,7 +1947,10 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
             // With keyboard.lock(), Escape no longer auto-exits fullscreen.
             // If panels are open, roundtable handles Escape (close panels).
             // If no panels are open, manually exit fullscreen.
-            if (isPresenting && !isPresentationInteractionActive) {
+            if (!mobile && isPresenting && isPresentationInteractionActive) {
+              event.preventDefault();
+              presentationDockRef.current?.close();
+            } else if (isPresenting && !isPresentationInteractionActive) {
               event.preventDefault();
               togglePresentation();
             }
@@ -1889,6 +1982,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
       return () => window.removeEventListener('keydown', onKeyDown);
     }, [
       mobile,
+      mode,
       chatSessionType,
       chatAreaCollapsed,
       handleNextScene,
@@ -2020,6 +2114,269 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
       else exitClassroom(router, new URLSearchParams(window.location.search));
     };
 
+    const openConversation = () => {
+      if (mobile) chooseMobilePanel('chat');
+      else if (!isPresenting) setChatAreaCollapsed(false);
+      chatAreaRef.current?.switchToTab('chat', { followLatest: true });
+    };
+    const sendClassroomQuestion = (
+      msg: string,
+      attribution?: ChatInputAttribution,
+    ): 'queued' | 'blocked' | void => {
+      const chat = chatAreaRef.current;
+      if (!chat || !canSendReferencedMessage()) return 'blocked';
+      const addressedAgentIds = resolveAddressedAgentIds(msg, roster);
+      const responder = resolveAsideAgent({
+        ...asideRoute,
+        pausedForVoice: pausedForVoice.current,
+        addressed: addressedAgentIds.flatMap((id) => (agentsRecord[id] ? [agentsRecord[id]!] : [])),
+      });
+      const draft = showElementReference ? draftElementReferenceRef.current : null;
+      const snapshot = draft
+        ? { reference: draft.reference, selectionVersion: draft.selectionVersion }
+        : undefined;
+      const options = buildSendOptions(
+        snapshot,
+        addressedAgentIds.length ? { ...attribution, addressedAgentIds } : attribution,
+      );
+      openConversation();
+      setIsCueUser(false);
+      setCueUserReplies(undefined);
+      if (responder) {
+        setAssistantHandRaised(false);
+        setAsideAgentId(responder);
+        void chat.sendAsideMessage(msg, {
+          agentId: responder,
+          ...options,
+        });
+        return;
+      }
+      const engine = engineRef.current;
+      if (engine?.hasQueuedInterrupt() && queuedQuestion?.status === 'queued') return 'blocked';
+      if (assistantRouteOpen) {
+        setAssistantHandRaised(false);
+        void chat.endAsideSession();
+      }
+      pendingInterruptOptionsRef.current = options;
+      if (engine && (engine.attachQuestion(msg) || engine.queueUserInterrupt(msg))) {
+        setHandState(engine.getHandState());
+        setQueuedQuestion({ id: ++questionSequence.current, text: msg, status: 'queued' });
+        return 'queued';
+      }
+      setIsDiscussionPaused(false);
+      chat.resumeActiveLiveBuffer();
+      discussionTTS.cleanup('new_message');
+      if (isTopicPending) {
+        setIsTopicPending(false);
+        setLiveSpeech(null);
+        setSpeakingAgentId(null);
+      }
+      setChatIsSoftClosing(false);
+      if (engine && (engineMode !== 'idle' || engine.getHandState() === 'called')) {
+        engine.handleUserInterrupt(msg);
+      } else {
+        pendingInterruptOptionsRef.current = undefined;
+        void chat.sendMessage(msg, options);
+      }
+      setChatIsStreaming(true);
+      setChatSessionType(chatSessionType || 'qa');
+      setThinkingState({ stage: 'director' });
+    };
+    const raiseHand = () => {
+      if (routeQuestionToAssistant) {
+        setAssistantHandRaised(true);
+        return true;
+      }
+      const engine = engineRef.current;
+      if (!engine?.raiseHand()) return false;
+      setHandState(engine.getHandState());
+      return true;
+    };
+    const lowerHand = () => {
+      if (assistantHandRaised) {
+        setAssistantHandRaised(false);
+        return true;
+      }
+      const engine = engineRef.current;
+      if (!engine?.lowerHand()) return false;
+      setHandState(engine.getHandState());
+      return true;
+    };
+    const onComposerActivate = (kind: 'text' | 'voice') => {
+      if (kind === 'voice' && engineRef.current?.getMode() === 'playing') {
+        pausedForVoice.current = true;
+        engineRef.current.pause();
+      }
+      if (
+        kind === 'voice' &&
+        (chatSessionType === 'qa' || chatSessionType === 'discussion') &&
+        chatAreaRef.current?.pauseActiveLiveBuffer()
+      ) {
+        discussionTTS.pause();
+        setIsDiscussionPaused(true);
+      }
+    };
+    const controls = usePlaybackControls({
+      engineMode,
+      sessionType: chatSessionType,
+      isTopicPending,
+      isInLiveFlow: engineMode === 'live' || !!chatSessionType,
+      isLivePaused: isDiscussionPaused,
+      canPauseLive: !!liveSpeech,
+      onPlayPause: handlePlayPause,
+      onResumeTopic: doResumeTopic,
+      onLivePause: () => {
+        if (chatAreaRef.current?.pauseActiveLiveBuffer()) {
+          discussionTTS.pause();
+          setIsDiscussionPaused(true);
+        }
+      },
+      onLiveResume: () => {
+        chatAreaRef.current?.resumeActiveLiveBuffer();
+        discussionTTS.resume();
+        setIsDiscussionPaused(false);
+      },
+    });
+    const sessionTypeForUi: 'qa' | 'discussion' | undefined =
+      chatSessionType === 'qa' || chatSessionType === 'discussion' ? chatSessionType : undefined;
+    const elementReferencePill = draftElementReference
+      ? {
+          sceneLabel:
+            draftElementReference.reference.kind === 'whiteboard_element'
+              ? t('whiteboard.title')
+              : t('chat.lectureNotes.pageLabel', {
+                  n: (draftElementReference.sceneOrder ?? 0) + 1,
+                }),
+          elementType:
+            draftElementReference.elementType === 'interactive'
+              ? t('edit.sceneType.interactive')
+              : getSlideElementTypeLabel(draftElementReference.elementType, t),
+          displaySummary: draftElementReference.displaySummary,
+        }
+      : undefined;
+    const momentKind =
+      discussionRequest &&
+      classifyLectureMoment({
+        openerId: discussionRequest.agentId,
+        topic: discussionRequest.topic,
+        roster: selectedAgents.map((agent) => ({
+          id: agent.id,
+          role: agent.role,
+          names: [agent.name, participants.find((p) => p.id === agent.id)?.name],
+        })),
+      });
+    const joinClassroomMoment = (stance?: LearnerStance) => {
+      if (!momentKind) return;
+      momentChoice.current = { momentKind, ...(stance ? { learnerStance: stance } : {}) };
+      try {
+        openConversation();
+        engineRef.current?.confirmDiscussion();
+        if (stance === 'answer') composerRef.current?.focus();
+      } finally {
+        momentChoice.current = {};
+      }
+    };
+    const restoredDraftClassroom = useRef<string | null>(null);
+    useEffect(() => {
+      if (!classroomId || mode !== 'playback' || restoredDraftClassroom.current === classroomId)
+        return;
+      restoredDraftClassroom.current = classroomId;
+      const text = takeRaisedHandDraft(getSessionStorage(), classroomId);
+      if (text) setQueuedQuestion({ id: ++questionSequence.current, text, status: 'restored' });
+    }, [classroomId, mode]);
+    const captionProps = {
+      playbackView,
+      participants,
+      speakingAgentId,
+      currentSpeech: liveSpeech,
+      lectureSpeech,
+      idleText: firstSpeechText,
+      playbackCompleted,
+      isStreaming: chatIsStreaming,
+      sessionType: sessionTypeForUi,
+      thinkingState,
+      isCueUser,
+      isTopicPending,
+      isLivePaused: isDiscussionPaused,
+    };
+    const classroomControls = (
+      <ControlBar
+        isPresenting={isPresenting}
+        variant={isPresenting ? 'floating' : 'bar'}
+        currentSceneIndex={currentSceneIndex}
+        scenesCount={totalScenesCount}
+        engineState={canvasEngineState}
+        onPrev={handlePreviousScene}
+        onNext={handleNextScene}
+        onPlayPause={controls.primaryAction}
+        showStop={controls.showStop}
+        stopKind={controls.stopKind}
+        onStop={handleStopDiscussion}
+        livePaused={isDiscussionPaused}
+        canToggleLivePause={controls.canToggleLivePause}
+        onToggleLivePause={controls.toggleLivePause}
+        whiteboardOpen={whiteboardOpen}
+        onToggleWhiteboard={handleWhiteboardToggle}
+        onTogglePresentation={togglePresentation}
+        ttsEnabled={controls.ttsEnabled}
+        ttsMuted={controls.ttsMuted}
+        ttsVolume={controls.ttsVolume}
+        onToggleMute={controls.toggleMute}
+        onVolumeChange={controls.setTTSVolume}
+        autoPlayLecture={controls.autoPlayLecture}
+        onToggleAutoPlay={controls.toggleAutoPlay}
+        playbackSpeed={controls.playbackSpeed}
+        onCycleSpeed={controls.cycleSpeed}
+        showElementReference={showElementReference}
+        canPickElement={canPickElement}
+        elementPickActive={elementPickActive}
+        onToggleElementPick={handleToggleElementPick}
+      />
+    );
+    const classroomComposer = (
+      <Composer
+        composerRef={composerRef}
+        onInteractionChange={setIsComposing}
+        onUserMessage={(text) => presentationDockRef.current?.showUserMessage(text)}
+        onSent={() => presentationDockRef.current?.closeAfterSend()}
+        canSendMessage={canSendReferencedMessage}
+        onMessageSend={sendClassroomQuestion}
+        onInputActivate={onComposerActivate}
+        onVoiceEnd={() => {
+          if (pausedForVoice.current && engineRef.current?.getMode() === 'paused')
+            engineRef.current.resume();
+          pausedForVoice.current = false;
+        }}
+        hand={{
+          state: assistantHandRaised ? 'raised' : handState,
+          onRaise: raiseHand,
+          onLower: lowerHand,
+          assistant: routeQuestionToAssistant,
+        }}
+        queuedQuestion={queuedQuestion}
+        onCancelQueuedQuestion={() => {
+          if (engineRef.current?.cancelQueuedInterrupt()) {
+            pendingInterruptOptionsRef.current = undefined;
+            setQueuedQuestion((q) => (q ? { ...q, status: 'cancelled' } : null));
+            setHandState(null);
+          }
+        }}
+        elementReferencePill={elementReferencePill}
+        onClearElementReference={() => setDraftElementReference(null)}
+        mentionCandidates={participants
+          .filter((p) => p.role !== 'user')
+          .map((p) => ({ ...p, role: agentsRecord[p.id]?.role ?? p.role }))}
+        isCueUser={isCueUser}
+        cueUserOptions={cueUserReplies?.labels}
+        isLiveSession={!!sessionTypeForUi}
+        isFollowUp={chatSessionType === 'qa' || !!assistantAsideSessionId}
+        assistantAnswers={routeQuestionToAssistant}
+        onUserInputActivity={handleContinueDiscussion}
+        speakingAgentId={speakingAgentId || (assistantAsideStreaming ? asideAgentId : null)}
+        isStreaming={chatIsStreaming || assistantAsideStreaming}
+      />
+    );
+
     return (
       <div
         ref={stageRef}
@@ -2027,6 +2384,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           if (event.target.matches('.mobile-roundtable-input textarea'))
             setPortraitComposerWidth(null);
         }}
+        data-window-presentation={windowPresentation || undefined}
         data-playback-stage=""
         data-mobile={mobile}
         data-landscape={mobileLandscape || rotateClassroom}
@@ -2058,6 +2416,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           />
         )}
         <div
+          hidden={isPresenting && !mobile}
           className="classroom-directory"
           data-open={mobilePanel === 'directory'}
           inert={mobile && mobilePanel !== 'directory'}
@@ -2200,8 +2559,85 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
             </AnimatePresence>
           </div>
 
-          {/* Roundtable Area */}
-          {mode === 'playback' && (
+          {mode === 'playback' && !mobile && !isPresenting && (
+            <>
+              <div className="flex min-w-0 shrink-0 items-stretch gap-2 px-2">
+                <CaptionStrip
+                  {...captionProps}
+                  audioIndicatorState={audioIndicatorState}
+                  audioAgentId={audioAgentId}
+                  isDrawingOnBoard={
+                    whiteboardOpen &&
+                    engineMode === 'playing' &&
+                    !!currentScene?.actions?.[currentPlaybackActionIndex ?? -1]?.type.startsWith(
+                      'wb_',
+                    )
+                  }
+                  className="min-w-0 flex-1"
+                />
+                {whiteboardOpen && currentScene?.content.type === 'slide' && (
+                  <button
+                    type="button"
+                    data-testid="whiteboard-slide-pip"
+                    onClick={handleWhiteboardToggle}
+                    aria-label={t('stage.pip.returnLabel', { n: currentSceneIndex + 1 })}
+                    className="relative my-1 w-32 shrink-0 overflow-hidden rounded-[10px] border border-line bg-background"
+                  >
+                    <span className="pointer-events-none absolute inset-0" aria-hidden="true" inert>
+                      <SlideThumbnail
+                        slide={currentScene.content.canvas}
+                        viewportRatio={currentScene.content.canvas.viewportRatio || 0.5625}
+                        sceneId={currentScene.id}
+                      />
+                    </span>
+                    <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[10px] text-white">
+                      {t('stage.pip.badge', { n: currentSceneIndex + 1 })}
+                    </span>
+                  </button>
+                )}
+              </div>
+              {classroomControls}
+              {chatAreaCollapsed && (
+                <button
+                  type="button"
+                  data-testid="open-classroom-interaction"
+                  onClick={openConversation}
+                  aria-label={t('stage.expandInteractionPanel')}
+                  title={t('stage.expandInteractionPanel')}
+                  className="absolute right-1 top-1/2 z-30 grid size-9 place-items-center rounded-lg border border-line bg-background text-icon shadow-sm"
+                >
+                  <PanelRightOpen size={18} />
+                </button>
+              )}
+            </>
+          )}
+          {mode === 'playback' && !mobile && isPresenting && (
+            <PresentationDock
+              {...captionProps}
+              engineMode={engineMode}
+              audioIndicatorState={audioIndicatorState}
+              dockRef={presentationDockRef}
+              composerRef={composerRef}
+              isComposing={isComposing}
+              controlsVisible={controlsVisible}
+              controlBar={classroomControls}
+              onBubbleClick={controls.primaryAction}
+              composerSlot={<ComposerSlot host={composerHost} active />}
+              hasRaisedHand={!!handState || queuedQuestion?.status === 'queued'}
+              onInteractionChange={setIsPresentationInteractionActive}
+              discussionRequest={discussionRequest}
+              discussionAgent={agentsRecord[discussionRequest?.agentId ?? '']}
+              discussionOffer={momentKind === 'ask-learner' ? momentKind : undefined}
+              discussionAutoSkip={momentKind !== 'ask-learner'}
+              onDiscussionAnswer={() => joinClassroomMoment('answer')}
+              onDiscussionStart={() =>
+                joinClassroomMoment(momentKind === 'ask-learner' ? 'listen' : undefined)
+              }
+              onDiscussionSkip={() => engineRef.current?.skipDiscussion()}
+              onDiscussionAutoSkip={() => engineRef.current?.skipDiscussion('auto_skipped')}
+            />
+          )}
+          {mode === 'playback' && mobile && (
             <div
               className={cn(
                 'transition-opacity duration-300',
@@ -2210,6 +2646,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
               )}
             >
               <Roundtable
+                mobileMentionRef={mobileMention}
                 mobile={mobile}
                 onMobileBack={exitMobileClassroom}
                 mobileFocused={!mobileDockExpanded}
@@ -2265,107 +2702,10 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                 softCloseDeadline={softCloseDeadline}
                 isTopicPending={isTopicPending}
                 canSendMessage={canSendReferencedMessage}
-                onMessageSend={async (msg, attribution) => {
-                  const draft = showElementReference ? draftElementReferenceRef.current : null;
-                  const elementReferenceSnapshot: ElementReferenceSendSnapshot | undefined = draft
-                    ? {
-                        reference: draft.reference,
-                        selectionVersion: draft.selectionVersion,
-                      }
-                    : undefined;
-                  const options = buildSendOptions(elementReferenceSnapshot, attribution);
-                  if (routeQuestionToAssistant && assistantAgent) {
-                    setAssistantHandRaised(false);
-                    await chatAreaRef.current?.sendAsideMessage(msg, {
-                      agentId: assistantAgent.id,
-                      ...options,
-                    });
-                    chatAreaRef.current?.switchToTab('chat', { followLatest: true });
-                    setIsCueUser(false);
-                    setCueUserReplies(undefined);
-                    return;
-                  }
-                  if (handState === 'raised' && engineRef.current?.attachQuestion(msg)) {
-                    pendingInterruptOptionsRef.current = options;
-                    setHandState(engineRef.current.getHandState());
-                    chatAreaRef.current?.switchToTab('chat', { followLatest: true });
-                    setIsCueUser(false);
-                    setCueUserReplies(undefined);
-                    return;
-                  }
-                  // Always clear Level-1 pause state — the closure may hold a stale
-                  // isDiscussionPaused value (e.g. voice input's onTranscription callback
-                  // captures onMessageSend before React re-renders with the updated state).
-                  setIsDiscussionPaused(false);
-                  // Clear the sticky livePausedRef so the next agent-loop buffer
-                  // starts unpaused. (pauseActiveLiveBuffer sets a ref that new
-                  // buffers inherit — must be cleared before sendMessage creates one.)
-                  chatAreaRef.current?.resumeActiveLiveBuffer();
-                  // Flush any buffered / in-flight TTS audio from the previous
-                  // agent turn so it doesn't leak into the next round.
-                  discussionTTS.cleanup('new_message');
-                  // Clear soft-paused state — user is continuing the topic
-                  if (isTopicPending) {
-                    setIsTopicPending(false);
-                    setLiveSpeech(null);
-                    setSpeakingAgentId(null);
-                  }
-                  setChatIsSoftClosing(false);
-                  // User interrupts during playback — handleUserInterrupt triggers
-                  // onUserInterrupt callback which already calls sendMessage, so skip
-                  // the direct sendMessage below to avoid sending twice.
-                  // Include 'paused' because onInputActivate pauses the engine before
-                  // the user finishes typing — without this the interrupt position
-                  // would never be saved and resuming after QA skips to the next sentence.
-                  if (
-                    engineRef.current &&
-                    (engineMode === 'playing' || engineMode === 'live' || engineMode === 'paused')
-                  ) {
-                    pendingInterruptOptionsRef.current = options;
-                    try {
-                      engineRef.current.handleUserInterrupt(msg);
-                    } finally {
-                      pendingInterruptOptionsRef.current = undefined;
-                    }
-                  } else {
-                    void chatAreaRef.current?.sendMessage(msg, options);
-                  }
-                  // A send returns the learner to the latest messages on mobile.
-                  chatAreaRef.current?.switchToTab('chat', { followLatest: true });
-                  setIsCueUser(false);
-                  setCueUserReplies(undefined);
-                  // Immediately mark streaming for synchronized stop button
-                  setChatIsStreaming(true);
-                  setChatSessionType(chatSessionType || 'qa');
-                  // Optimistic thinking: show thinking dots immediately so there's
-                  // no blank gap between userMessage expiry and the SSE thinking event.
-                  // The real SSE event will overwrite this with the same or updated value.
-                  setThinkingState({ stage: 'director' });
-                }}
+                onMessageSend={sendClassroomQuestion}
                 handState={assistantHandRaised ? 'raised' : handState}
-                onRaiseHand={() => {
-                  if (
-                    assistantAnswersDuringLecture &&
-                    assistantAgent &&
-                    engineMode === 'playing' &&
-                    handState === null
-                  ) {
-                    setAssistantHandRaised(true);
-                    return;
-                  }
-                  if (engineRef.current?.raiseHand()) {
-                    setHandState(engineRef.current.getHandState());
-                  }
-                }}
-                onLowerHand={() => {
-                  if (assistantHandRaised) {
-                    setAssistantHandRaised(false);
-                    return;
-                  }
-                  if (engineRef.current?.lowerHand()) {
-                    setHandState(engineRef.current.getHandState());
-                  }
-                }}
+                onRaiseHand={raiseHand}
+                onLowerHand={lowerHand}
                 onDiscussionStart={() => {
                   // User clicks "Join" on ProactiveCard
                   engineRef.current?.confirmDiscussion();
@@ -2446,23 +2786,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                 canPickSlideElement={canPickElement}
                 elementPickActive={elementPickActive}
                 onToggleElementPick={handleToggleElementPick}
-                elementReferencePill={
-                  draftElementReference
-                    ? {
-                        sceneLabel:
-                          draftElementReference.reference.kind === 'whiteboard_element'
-                            ? t('whiteboard.title')
-                            : t('chat.lectureNotes.pageLabel', {
-                                n: (draftElementReference.sceneOrder ?? 0) + 1,
-                              }),
-                        elementType:
-                          draftElementReference.elementType === 'interactive'
-                            ? t('edit.sceneType.interactive')
-                            : getSlideElementTypeLabel(draftElementReference.elementType, t),
-                        displaySummary: draftElementReference.displaySummary,
-                      }
-                    : undefined
-                }
+                elementReferencePill={elementReferencePill}
                 onClearElementReference={() => setDraftElementReference(null)}
               />
             </div>
@@ -2489,104 +2813,181 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
               <X size={20} />
             </button>
           )}
-          <ChatArea
-            mobile={mobile}
-            mobileQuickReply={
-              showMobileQuickReplies
-                ? {
-                    fromAgentId: cueUserReplies?.fromAgentId,
-                    host: mobileQuickReplyHost,
-                    onHostChange: setMobileQuickReplyHost,
+          <ClassmateAskContext.Provider
+            value={(id) => {
+              const person = participants.find((p) => p.id === id);
+              if (!person) return;
+              openConversation();
+              if (mobile) mobileMention.current?.(person.name);
+              else composerRef.current?.mention(person.name);
+            }}
+          >
+            <ChatArea
+              mobile={mobile}
+              mobileQuickReply={
+                showMobileQuickReplies
+                  ? {
+                      fromAgentId: cueUserReplies?.fromAgentId,
+                      host: mobileQuickReplyHost,
+                      onHostChange: setMobileQuickReplyHost,
+                    }
+                  : undefined
+              }
+              participantsSlot={
+                mode === 'playback' && (
+                  <Participants
+                    participants={participants}
+                    playbackView={playbackView}
+                    speakingAgentId={speakingAgentId}
+                    isLivePaused={isDiscussionPaused}
+                    thinkingState={thinkingState}
+                    answeringAgentId={assistantAsideStreaming ? asideAgentId : null}
+                    discussionAgentId={discussionRequest?.agentId}
+                    userHandRaised={!!handState || assistantHandRaised}
+                    layout={mobile ? 'phone' : 'panel'}
+                  />
+                )
+              }
+              composerSlot={
+                mode === 'playback' &&
+                !mobile && <ComposerSlot host={composerHost} active={!isPresenting} />
+              }
+              momentSlot={
+                mode === 'playback' &&
+                !mobile &&
+                !isPresenting &&
+                discussionRequest && (
+                  <ClassroomMoment
+                    action={discussionRequest}
+                    mode={engineMode === 'paused' ? 'paused' : 'playback'}
+                    offer={momentKind === 'ask-learner' ? momentKind : undefined}
+                    openedByTeacher={
+                      agentsRecord[discussionRequest.agentId ?? '']?.role === 'teacher'
+                    }
+                    autoSkip={momentKind !== 'ask-learner'}
+                    countdownHeld={chatAreaCollapsed}
+                    onAnswer={() => joinClassroomMoment('answer')}
+                    agentName={participants.find((p) => p.id === discussionRequest.agentId)?.name}
+                    onListen={() =>
+                      joinClassroomMoment(momentKind === 'ask-learner' ? 'listen' : undefined)
+                    }
+                    onSkip={() => engineRef.current?.skipDiscussion()}
+                    onAutoSkip={() => engineRef.current?.skipDiscussion('auto_skipped')}
+                  />
+                )
+              }
+              onTabChange={mobile ? (panel) => setMobilePanel(panel) : undefined}
+              ref={chatAreaRef}
+              width={chatAreaWidth}
+              onWidthChange={setChatAreaWidth}
+              collapsed={mobile ? false : isPresenting || chatAreaCollapsed}
+              onCollapseChange={mobile ? undefined : setChatAreaCollapsed}
+              activeBubbleId={activeBubbleId}
+              onActiveBubble={(id) => setActiveBubbleId(id)}
+              currentSceneId={currentSceneId}
+              currentActionIndex={currentPlaybackActionIndex}
+              classroomContext={{
+                roster: participants
+                  .filter((participant) => participant.role !== 'user')
+                  .map((participant) => {
+                    const config = agentsRecord[participant.id];
+                    return {
+                      id: participant.id,
+                      name: participant.name,
+                      role: config?.role ?? participant.role,
+                      ...(config?.persona ? { persona: config.persona } : {}),
+                    };
+                  }),
+                lecture: {
+                  sceneId: currentSceneId,
+                  actionIndex: currentPlaybackActionIndex,
+                  totalActions,
+                  currentEvent: discussionTrigger?.question,
+                },
+              }}
+              canJumpToAction={canJumpToAction}
+              onJumpToAction={(sceneId, actionIndex) => {
+                void handleJumpToAction(sceneId, actionIndex);
+              }}
+              onLiveSpeech={(text, agentId) => {
+                // Capture epoch at call time — discard if scene has changed since
+                const epoch = sceneEpochRef.current;
+                // Use queueMicrotask to let any pending scene-switch reset settle first
+                queueMicrotask(() => {
+                  if (sceneEpochRef.current !== epoch) return; // stale — scene changed
+                  setLiveSpeech(text);
+                  if (agentId !== undefined) {
+                    setSpeakingAgentId(agentId);
                   }
-                : undefined
-            }
-            onTabChange={mobile ? (panel) => setMobilePanel(panel) : undefined}
-            ref={chatAreaRef}
-            width={chatAreaWidth}
-            onWidthChange={setChatAreaWidth}
-            collapsed={mobile ? false : chatAreaCollapsed}
-            onCollapseChange={mobile ? undefined : setChatAreaCollapsed}
-            activeBubbleId={activeBubbleId}
-            onActiveBubble={(id) => setActiveBubbleId(id)}
-            currentSceneId={currentSceneId}
-            currentActionIndex={currentPlaybackActionIndex}
-            canJumpToAction={canJumpToAction}
-            onJumpToAction={(sceneId, actionIndex) => {
-              void handleJumpToAction(sceneId, actionIndex);
-            }}
-            onLiveSpeech={(text, agentId) => {
-              // Capture epoch at call time — discard if scene has changed since
-              const epoch = sceneEpochRef.current;
-              // Use queueMicrotask to let any pending scene-switch reset settle first
-              queueMicrotask(() => {
-                if (sceneEpochRef.current !== epoch) return; // stale — scene changed
-                setLiveSpeech(text);
-                if (agentId !== undefined) {
-                  setSpeakingAgentId(agentId);
-                }
-                if (text !== null || agentId) {
-                  setChatIsStreaming(true);
-                  setChatSessionType(chatAreaRef.current?.getActiveSessionType?.() ?? null);
-                  setIsTopicPending(false);
-                } else if (text === null && agentId === null) {
-                  setChatIsStreaming(false);
-                  // Don't clear chatSessionType here — it's needed by the stop
-                  // button when director cues user (cue_user → done → liveSpeech null).
-                  // It gets properly cleared in doSessionCleanup and scene change.
-                }
-              });
-            }}
-            onAsideLiveSpeech={(text) => {
-              setAssistantAsideSpeech(text);
-              if (text !== null) setAssistantAsideThinking(null);
-            }}
-            onAsideThinking={setAssistantAsideThinking}
-            onAsideStateChange={({ sessionId, isStreaming }) => {
-              setAssistantAsideSessionId(sessionId);
-              setAssistantAsideStreaming(isStreaming);
-            }}
-            onSpeechProgress={(ratio) => {
-              const epoch = sceneEpochRef.current;
-              queueMicrotask(() => {
-                if (sceneEpochRef.current !== epoch) return;
-                setSpeechProgress(ratio);
-              });
-            }}
-            onThinking={(state) => {
-              const epoch = sceneEpochRef.current;
-              queueMicrotask(() => {
-                if (sceneEpochRef.current !== epoch) return;
-                setThinkingState(state);
-              });
-            }}
-            onCueUser={(fromAgentId, _prompt, options) => {
-              const labels = normalizeCueUserOptions(options);
-              setCueUserReplies(labels ? { labels, fromAgentId } : undefined);
-              setIsCueUser(true);
-            }}
-            onLiveSessionError={handleLiveSessionError}
-            onLiveSessionStopping={discussionTTS.cleanup}
-            onSoftCloseSession={() => {
-              setThinkingState(null);
-              setSpeechProgress(null);
-              setIsCueUser(false);
-              setCueUserReplies(undefined);
-              setActiveBubbleId(null);
-            }}
-            onSoftClosingChange={(softClosing, deadline) => {
-              setChatIsSoftClosing(softClosing);
-              setSoftCloseDeadline(deadline);
-            }}
-            onStopSession={handleSessionStop}
-            onSegmentSealed={discussionTTS.handleSegmentSealed}
-            shouldHoldAfterReveal={discussionTTS.shouldHold}
-          />
+                  if (text !== null || agentId) {
+                    setChatIsStreaming(true);
+                    setChatSessionType(chatAreaRef.current?.getActiveSessionType?.() ?? null);
+                    setIsTopicPending(false);
+                  } else if (text === null && agentId === null) {
+                    setChatIsStreaming(false);
+                    // Don't clear chatSessionType here — it's needed by the stop
+                    // button when director cues user (cue_user → done → liveSpeech null).
+                    // It gets properly cleared in doSessionCleanup and scene change.
+                  }
+                });
+              }}
+              onAsideLiveSpeech={(text) => {
+                setAssistantAsideSpeech(text);
+                if (text !== null) setAssistantAsideThinking(null);
+              }}
+              onAsideThinking={setAssistantAsideThinking}
+              onAsideStateChange={({ sessionId, isStreaming }) => {
+                setAssistantAsideSessionId(sessionId);
+                setAssistantAsideStreaming(isStreaming);
+              }}
+              onSpeechProgress={(ratio) => {
+                const epoch = sceneEpochRef.current;
+                queueMicrotask(() => {
+                  if (sceneEpochRef.current !== epoch) return;
+                  setSpeechProgress(ratio);
+                });
+              }}
+              onThinking={(state) => {
+                const epoch = sceneEpochRef.current;
+                queueMicrotask(() => {
+                  if (sceneEpochRef.current !== epoch) return;
+                  setThinkingState(state);
+                });
+              }}
+              onCueUser={(fromAgentId, _prompt, options) => {
+                const labels = normalizeCueUserOptions(options);
+                setCueUserReplies(labels ? { labels, fromAgentId } : undefined);
+                setIsCueUser(true);
+              }}
+              onLiveSessionError={handleLiveSessionError}
+              onLiveSessionStopping={discussionTTS.cleanup}
+              onSoftCloseSession={() => {
+                setThinkingState(null);
+                setSpeechProgress(null);
+                setIsCueUser(false);
+                setCueUserReplies(undefined);
+                setActiveBubbleId(null);
+              }}
+              onSoftClosingChange={(softClosing, deadline) => {
+                setChatIsSoftClosing(softClosing);
+                setSoftCloseDeadline(deadline);
+              }}
+              onStopSession={handleSessionStop}
+              onSegmentSealed={discussionTTS.handleSegmentSealed}
+              shouldHoldAfterReveal={discussionTTS.shouldHold}
+            />
+          </ClassmateAskContext.Provider>
         </div>
         {mobile && (
           <>
             <div className="mobile-classroom-composer" ref={setMobileComposerHost} />
           </>
         )}
+
+        {mode === 'playback' &&
+          !mobile &&
+          composerHost &&
+          createPortal(classroomComposer, composerHost)}
 
         {/* Scene switch confirmation dialog */}
         <AlertDialog

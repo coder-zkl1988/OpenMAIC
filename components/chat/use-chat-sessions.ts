@@ -16,11 +16,20 @@ import {
   type SessionStatus,
   type ChatMessageMetadata,
   type ChatInputAttribution,
+  type ClassroomContext,
   type DirectorState,
   type PiSessionBoundaryContext,
   type StatelessEvent,
   type ElementReference,
 } from '@/lib/types/chat';
+import { buildClassMemory, loadQuizMisses } from '@/lib/chat/class-memory';
+import {
+  buildClassPresence,
+  withRequestMessages,
+  upsertLectureMomentBadge,
+} from '@/lib/chat/class-presence';
+import type { DiscussionOutcome } from '@/lib/playback/types';
+import type { LectureDiscussionBadgeParams } from '@/lib/types/chat';
 import type { DiscussionRequest } from '@/components/roundtable';
 import type { Action } from '@/lib/types/action';
 import type { Stage } from '@/lib/types/stage';
@@ -131,6 +140,7 @@ export function consumePiSessionBoundaryContext(
 }
 
 interface UseChatSessionsOptions {
+  classroomContext?: ClassroomContext;
   onLiveSpeech?: (text: string | null, agentId?: string | null) => void;
   onSpeechProgress?: (ratio: number | null) => void;
   onThinking?: (state: { stage: string; agentId?: string } | null) => void;
@@ -167,6 +177,8 @@ export type ChatRequestTemplate = {
   messages: UIMessage<ChatMessageMetadata>[];
   config: {
     agentIds: string[];
+    addressedAgentIds?: string[];
+    classroomContext?: ClassroomContext;
     sessionType?: string;
     agentConfigs?: Record<string, unknown>[];
     piEnableWhiteboardTools?: boolean;
@@ -180,6 +192,7 @@ export type ChatRequestTemplate = {
 
 export interface ChatMessageSendOptions extends ChatInputAttribution {
   elementReference?: ElementReference;
+  addressedAgentIds?: string[];
   onResponseAccepted?: (response: Response) => void;
 }
 
@@ -202,21 +215,30 @@ function toTextOnlyAgentConfig(
 function buildAsideRequestTemplate({
   messages,
   agentId,
+  addressedAgentIds,
+  elementReference,
   agent,
   userProfile,
   directorState,
+  classroomContext,
 }: {
   messages: UIMessage<ChatMessageMetadata>[];
   agentId: string;
+  addressedAgentIds?: string[];
+  elementReference?: ElementReference;
   agent?: AgentConfig;
   userProfile?: { nickname?: string; bio?: string };
   directorState?: DirectorState;
+  classroomContext?: ClassroomContext;
 }): ChatRequestTemplate {
   const agentConfig = toTextOnlyAgentConfig(agent);
   return {
     messages,
+    elementReference,
     config: {
       agentIds: [agentId],
+      ...(addressedAgentIds?.length ? { addressedAgentIds } : {}),
+      ...(classroomContext ? { classroomContext } : {}),
       sessionType: 'qa',
       ...(agentConfig ? { agentConfigs: [agentConfig] } : {}),
       piEnableWhiteboardTools: false,
@@ -277,7 +299,10 @@ export function shouldAwaitPresentationAction(actionName: string): boolean {
 type LectureVisualAction = Extract<Action, { type: 'spotlight' | 'laser' | 'discussion' }>;
 
 /** Persist params for lecture action badges. Omit optional members JSON would drop as undefined. */
-export function lectureActionPersistParams(action: LectureVisualAction): Record<string, unknown> {
+export function lectureActionPersistParams(
+  action: LectureVisualAction,
+  moment: { agentId?: string; outcome?: DiscussionOutcome } = {},
+): Record<string, unknown> {
   if (action.type === 'spotlight') {
     return {
       elementId: action.elementId,
@@ -287,9 +312,21 @@ export function lectureActionPersistParams(action: LectureVisualAction): Record<
   if (action.type === 'laser') {
     return { elementId: action.elementId };
   }
+  return { ...lectureMomentBadgeParams(action, moment) };
+}
+
+/** A lecture moment's badge: the moment, its opener and (once known) its outcome */
+export function lectureMomentBadgeParams(
+  action: Extract<Action, { type: 'discussion' }>,
+  moment: { agentId?: string; outcome?: DiscussionOutcome } = {},
+): LectureDiscussionBadgeParams {
+  const agentId = moment.agentId ?? action.agentId;
   return {
     topic: action.topic,
     ...(action.prompt === undefined ? {} : { prompt: action.prompt }),
+    ...(action.id ? { discussionActionId: action.id } : {}),
+    ...(agentId ? { agentId } : {}),
+    ...(moment.outcome ? { outcome: moment.outcome } : {}),
   };
 }
 
@@ -347,9 +384,13 @@ function isLiveSessionType(session: Pick<ChatSession, 'type'>): boolean {
   return session.type === 'qa' || session.type === 'discussion';
 }
 
-export function isOpenLiveSession(session: Pick<ChatSession, 'type' | 'status'>): boolean {
+export function isOpenLiveSession(
+  session: Pick<ChatSession, 'type' | 'status'> & Partial<Pick<ChatSession, 'config'>>,
+): boolean {
   return (
-    isLiveSessionType(session) && (session.status === 'active' || session.status === 'soft-closing')
+    !session.config?.aside &&
+    isLiveSessionType(session) &&
+    (session.status === 'active' || session.status === 'soft-closing')
   );
 }
 
@@ -689,6 +730,7 @@ async function waitForPiWhiteboardProjection(
 }
 
 export function useChatSessions(options: UseChatSessionsOptions = {}) {
+  const classroomContextRef = useRef(options.classroomContext);
   const onLiveSpeechRef = useRef(options.onLiveSpeech);
   const onSpeechProgressRef = useRef(options.onSpeechProgress);
   const onThinkingRef = useRef(options.onThinking);
@@ -703,6 +745,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
   const onAsideLiveSpeechRef = useRef(options.onAsideLiveSpeech);
   const onAsideThinkingRef = useRef(options.onAsideThinking);
   useEffect(() => {
+    classroomContextRef.current = options.classroomContext;
     onLiveSpeechRef.current = options.onLiveSpeech;
     onSpeechProgressRef.current = options.onSpeechProgress;
     onThinkingRef.current = options.onThinking;
@@ -717,6 +760,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
     onAsideLiveSpeechRef.current = options.onAsideLiveSpeech;
     onAsideThinkingRef.current = options.onAsideThinking;
   }, [
+    options.classroomContext,
     options.onLiveSpeech,
     options.onSpeechProgress,
     options.onThinking,
@@ -731,7 +775,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
     options.onAsideLiveSpeech,
     options.onAsideThinking,
   ]);
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   // Track current stageId for data isolation
   const stageId = useStageStore((s) => s.stage?.id);
@@ -745,7 +789,6 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
     return normalizeStoredSessionsForRestore(stored);
   });
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const [expandedSessionIds, setExpandedSessionIds] = useState<Set<string>>(new Set());
   const [isStreaming, setIsStreaming] = useState(false);
   const [asideSessionId, setAsideSessionId] = useState<string | null>(null);
   const [isAsideStreaming, setIsAsideStreaming] = useState(false);
@@ -794,7 +837,6 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
     asideSessionIdRef.current = null;
     setAsideSessionId(null);
     setIsAsideStreaming(false);
-    setExpandedSessionIds(new Set());
     previousLiveSessionRef.current = undefined;
     piSessionBoundariesRef.current.clear();
   }, [stageId]);
@@ -1119,18 +1161,6 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
 
   // Tracks last action index per lecture session (avoids stale closure reads)
   const lectureLastActionIndexRef = useRef<Map<string, number>>(new Map());
-
-  const toggleSessionExpand = useCallback((sessionId: string) => {
-    setExpandedSessionIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(sessionId)) {
-        next.delete(sessionId);
-      } else {
-        next.add(sessionId);
-      }
-      return next;
-    });
-  }, []);
 
   /**
    * Create a StreamBuffer for a session and wire its callbacks to React state.
@@ -1518,11 +1548,53 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
 
       // The single request needs a fresh store snapshot built here —
       // /api/chat/pi rejects bodies without storeState.
-      const storeState = await buildFreshAgentLoopStoreState();
+      const stageAtSend = useStageStore.getState();
+      const [freshState, quizMisses] = await Promise.all([
+        buildFreshAgentLoopStoreState(),
+        loadQuizMisses(stageAtSend.scenes),
+      ]);
+      if (controller.signal.aborted || stageAtSend.stage?.id !== useStageStore.getState().stage?.id)
+        return;
+      const lecture = classroomContextRef.current?.lecture;
+      const storeState =
+        lecture?.sceneId &&
+        lecture.sceneId === freshState.currentSceneId &&
+        typeof lecture.actionIndex === 'number'
+          ? {
+              ...freshState,
+              lectureProgress: { sceneId: lecture.sceneId, actionIndex: lecture.actionIndex },
+            }
+          : freshState;
+      const roomSessions = withRequestMessages(sessionsRef.current, {
+        sessionId,
+        type: sessionType,
+        sceneId: currentSceneIdRef.current ?? undefined,
+        messages: requestTemplate.messages,
+      });
+      requestTemplate.config = {
+        ...requestTemplate.config,
+        classMemory: buildClassMemory({
+          sessions: roomSessions,
+          excludeSessionId: sessionId,
+          agentIds:
+            classroomContextRef.current?.roster.map((a) => a.id) ?? requestTemplate.config.agentIds,
+          sceneIds: new Set(stageAtSend.scenes.map((scene) => scene.id)),
+          quizMisses,
+        }),
+        classPresence: buildClassPresence({
+          sessions: roomSessions,
+          agentIds: requestTemplate.config.agentIds,
+        }),
+      };
       const firstRequestContext = getFirstPiRequestContext(sessionId);
       const piRequestTemplate = firstRequestContext
-        ? { ...requestTemplate, storeState, piSessionBoundary: firstRequestContext }
-        : { ...requestTemplate, storeState };
+        ? {
+            ...requestTemplate,
+            uiLocale: locale,
+            storeState,
+            piSessionBoundary: firstRequestContext,
+          }
+        : { ...requestTemplate, uiLocale: locale, storeState };
       // Web search is the workspace's webSearch slot, resolved on the server.
       const aside = channel === 'aside';
       const streamConsumer = aside
@@ -1563,6 +1635,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
       markSessionCompleted,
       storeDirectorState,
       t,
+      locale,
       getFirstPiRequestContext,
     ],
   );
@@ -1595,7 +1668,6 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
 
       setSessions((prev) => [...prev, newSession]);
       setActiveSessionId(sessionId);
-      setExpandedSessionIds((prev) => new Set([...prev, sessionId]));
 
       log.info(`[ChatArea] Created session: ${sessionId} (${type})`);
       return sessionId;
@@ -1639,6 +1711,10 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
         return;
       }
 
+      const priorSession = sessionsRef.current.find((s) => s.id === asideSessionIdRef.current);
+      if (priorSession && priorSession.config?.defaultAgentId !== options.agentId) {
+        await endAsideSession();
+      }
       const previous = asideAbortRef.current;
       if (previous) {
         previous.abort();
@@ -1712,6 +1788,9 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
           buildAsideRequestTemplate({
             messages,
             agentId: options.agentId,
+            elementReference: options.elementReference,
+            addressedAgentIds: options.addressedAgentIds,
+            classroomContext: classroomContextRef.current,
             agent: useAgentRegistry.getState().getAgent(options.agentId),
             userProfile: {
               nickname: profile.nickname || undefined,
@@ -2129,7 +2208,10 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
       // A completed session should NOT be reused — start a fresh one instead.
       const activeSession = sessionsRef.current.find((s) => s.id === sessionId);
       const needNewSession =
-        !sessionId || activeSession?.type === 'lecture' || activeSession?.status === 'completed';
+        !sessionId ||
+        activeSession?.type === 'lecture' ||
+        activeSession?.config?.aside === true ||
+        activeSession?.status === 'completed';
 
       if (needNewSession) {
         // End all active QA/Discussion sessions before creating new one
@@ -2163,6 +2245,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
       const settingsState = useSettingsStore.getState();
       const agentIds: string[] =
         settingsState.selectedAgentIds?.length > 0 ? settingsState.selectedAgentIds : ['default-1'];
+      const classroomContext = classroomContextRef.current;
 
       const userMessage: UIMessage<ChatMessageMetadata> = {
         id: userMessageId,
@@ -2203,6 +2286,10 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
             messages: [userMessage],
             config: {
               agentIds,
+              ...(options.addressedAgentIds?.length
+                ? { addressedAgentIds: options.addressedAgentIds }
+                : {}),
+              ...(classroomContext ? { classroomContext } : {}),
               defaultAgentId: agentIds[0],
             },
             toolCalls: [],
@@ -2228,6 +2315,18 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
             messages: sessionMessages,
             config: {
               agentIds,
+              ...(options.addressedAgentIds?.length
+                ? { addressedAgentIds: options.addressedAgentIds }
+                : {}),
+              ...(classroomContext ? { classroomContext } : {}),
+              ...(sessionType === 'discussion' && existingSession
+                ? {
+                    discussionTopic: existingSession.title,
+                    momentKind: existingSession.config?.momentKind,
+                    learnerStance: existingSession.config?.learnerStance,
+                    triggerAgentId: existingSession.config?.triggerAgentId,
+                  }
+                : {}),
               sessionType,
             },
             userProfile: {
@@ -2291,6 +2390,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
         return;
       }
 
+      await endAsideSession();
       // Auto-end previous active QA/Discussion sessions to ensure only one is active
       const activeQAOrDiscussion = sessionsRef.current.filter(isOpenLiveSession);
       for (const session of activeQAOrDiscussion) {
@@ -2322,6 +2422,8 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
         messages: [],
         config: {
           agentIds,
+          momentKind: request.momentKind,
+          learnerStance: request.learnerStance,
           triggerAgentId: agentId,
         },
         toolCalls: [],
@@ -2333,7 +2435,6 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
 
       setSessions((prev) => [...prev, newSession]);
       setActiveSessionId(sessionId);
-      setExpandedSessionIds((prev) => new Set([...prev, sessionId]));
 
       const controller = new AbortController();
       abortControllerRef.current = controller;
@@ -2350,9 +2451,18 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
             config: {
               agentIds,
               sessionType: 'discussion',
+              momentKind: request.momentKind,
+              learnerStance: request.learnerStance,
               discussionTopic: request.topic,
               discussionPrompt: request.prompt,
               triggerAgentId: agentId,
+              ...(classroomContextRef.current
+                ? {
+                    classroomContext: {
+                      ...classroomContextRef.current,
+                    },
+                  }
+                : {}),
             },
             userProfile: {
               nickname: userProfileState.nickname || undefined,
@@ -2383,8 +2493,14 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
         }
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- t is stable from i18n context
-    [clearLiveSessionAfterError, endSession, registerFirstPiRequest, runAgentLoopFn],
+    [
+      clearLiveSessionAfterError,
+      endAsideSession,
+      endSession,
+      registerFirstPiRequest,
+      runAgentLoopFn,
+      t,
+    ],
   );
 
   /**
@@ -2428,7 +2544,6 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
           }
         }
         setActiveSessionId(existing.id);
-        setExpandedSessionIds((prev) => new Set([...prev, existing.id]));
         return existing.id;
       }
 
@@ -2476,7 +2591,6 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
 
       setSessions((prev) => [...prev, newSession]);
       setActiveSessionId(sessionId);
-      setExpandedSessionIds((prev) => new Set([...prev, sessionId]));
 
       log.info(`[ChatArea] Created lecture session: ${sessionId} for scene ${sceneId}`);
       return sessionId;
@@ -2535,6 +2649,47 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
     [createBufferForSession],
   );
 
+  const recordLectureMoment = useCallback(
+    (
+      sceneId: string,
+      action: Extract<Action, { type: 'discussion' }>,
+      moment: { agentId?: string; outcome: DiscussionOutcome },
+    ) => {
+      if (!action.id) return;
+      const badge = {
+        ...lectureMomentBadgeParams(action, moment),
+        discussionActionId: action.id,
+      };
+      const now = Date.now();
+      // Looked up in the updater: a lecture session created a moment ago is
+      // already there, even before the session list re-renders
+      setSessions((prev) => {
+        const lectures = prev.filter(
+          (s) => s.type === 'lecture' && s.sceneId === sceneId && s.messages.length > 0,
+        );
+        const target =
+          lectures.find((s) => lectureMessageIds.current.has(s.id)) ??
+          [...lectures].sort((a, b) => b.createdAt - a.createdAt)[0];
+        if (!target) return prev;
+        const messageId = lectureMessageIds.current.get(target.id) ?? target.messages[0].id;
+        return prev.map((s) =>
+          s.id === target.id
+            ? {
+                ...s,
+                messages: s.messages.map((m) =>
+                  m.id === messageId
+                    ? { ...m, parts: upsertLectureMomentBadge(m.parts, badge, now) }
+                    : m,
+                ),
+                updatedAt: nextChatUpdatedAt(s, now),
+              }
+            : s,
+        );
+      });
+    },
+    [],
+  );
+
   // Derive active session type for external consumers
   const activeSession = sessions.find((s) => s.id === activeSessionId);
   const activeSessionType = activeSession?.type ?? null;
@@ -2581,7 +2736,6 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
     sessions,
     activeSessionId,
     activeSessionType,
-    expandedSessionIds,
     isStreaming,
     asideSessionId,
     isAsideStreaming,
@@ -2598,7 +2752,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
     startDiscussion,
     startLecture,
     addLectureMessage,
-    toggleSessionExpand,
+    recordLectureMoment,
     handleInterrupt,
     getLectureMessageId,
     pauseBuffer,

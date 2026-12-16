@@ -445,6 +445,7 @@ export class PlaybackEngine {
 
     // Mark consumed so it won't re-trigger on replay
     this.markDiscussionConsumed(this.currentTrigger.id);
+    this.callbacks.onDiscussionOutcome?.(this.currentTrigger, 'joined');
 
     // Save lecture state — keep actionIndex as-is (past the discussion).
     // Discussions are placed after all speech actions, so the preceding
@@ -467,8 +468,9 @@ export class PlaybackEngine {
   }
 
   /** User clicks "Skip" on ProactiveCard → consumed → processNext */
-  skipDiscussion(): void {
+  skipDiscussion(outcome: 'skipped' | 'auto_skipped' = 'skipped'): void {
     if (this.currentTrigger) {
+      this.callbacks.onDiscussionOutcome?.(this.currentTrigger, outcome);
       this.markDiscussionConsumed(this.currentTrigger.id);
       this.currentTrigger = null;
     }
@@ -819,6 +821,15 @@ export class PlaybackEngine {
           this.callbacks.isAgentSelected &&
           !this.callbacks.isAgentSelected(discussionAction.agentId)
         ) {
+          this.callbacks.onDiscussionOutcome?.(
+            {
+              id: discussionAction.id,
+              question: discussionAction.topic,
+              prompt: discussionAction.prompt,
+              agentId: discussionAction.agentId,
+            },
+            'not_shown',
+          );
           this.markDiscussionConsumed(discussionAction.id);
           this.processNext(generation);
           return;

@@ -74,6 +74,7 @@ Produce a **`courseTitle`** (required): a concise, human-readable name for the *
 - **Clear Purpose**: Each scene has a clear teaching function
 - **Logical Flow**: Scenes form a natural teaching progression
 - **Experience Design**: Consider learning experience and emotional response from the student's perspective
+- **Real Misconceptions**: When a scene's concept is one that learners at this level commonly get wrong in a well-known way, the scene's `description` may name that misconception together with its correction (e.g. "Common misconception: heavier objects fall faster — without air resistance, all objects fall at the same rate"), so the lecture can address it. Name only misconceptions widely known for this subject and level; never invent unusual errors.
 
 ---
 
@@ -97,9 +98,9 @@ When user requirements don't specify, use these defaults:
 
 The teacher's narration decides when the whiteboard is used; the outline tells it what to work out there.
 
-- When the requirement asks for the whiteboard (e.g. "用白板讲", "板书", "在黑板上推导", "whiteboard", "blackboard"), the learner wants to watch the teacher write and draw. Plan the derivations, worked examples and sketches the teacher builds up on the whiteboard, and say so in each relevant slide scene's `description`.
+- When the requirement asks for the whiteboard (e.g. "用白板讲", "板书", "在黑板上推导", "whiteboard", "blackboard"), the learner wants to watch the teacher write and draw. Plan the derivations, worked examples and sketches the teacher builds up on the whiteboard, and say so in each relevant slide scene's `description` (e.g. "老师在白板上从傅里叶级数逐步推导出傅里叶变换"; "Teacher sketches the two waveforms and their sum on the whiteboard").
 - Even without such a request, a slide scene whose core is a derivation, a multi-step calculation or a formula built up term by term may name the whiteboard work in its `description`.
-- Never treat "whiteboard" as a visual style. Slides keep their normal design, while the whiteboard is a separate surface.
+- Never treat "whiteboard" as a visual style: do not ask for whiteboard-looking slides, hand-drawn lines or a white-board theme in `keyPoints` or `description`. Slides keep their normal design; the whiteboard is a separate surface.
 
 ### Chart Elements
 

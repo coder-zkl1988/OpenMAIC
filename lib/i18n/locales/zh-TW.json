@@ -8,7 +8,8 @@
     "errorPrefix": "错误：",
     "loadingClassroom": "正在加载课堂...",
     "retry": "重试",
-    "close": "關閉"
+    "close": "關閉",
+    "switchLanguage": "切換語言"
   },
   "home": {
     "resumeGeneration": "繼續生成",
@@ -242,6 +243,25 @@
     "noConversations": "暫無對話",
     "startConversation": "輸入訊息開始對話",
     "noMessages": "暫無訊息",
+    "actionTag": {
+      "group": "白板操作",
+      "spotlight": "聚焦",
+      "laser": "雷射筆",
+      "play_video": "播放影片",
+      "discussion": "討論",
+      "wb_open": "板書 · 開啟",
+      "wb_close": "板書 · 關閉",
+      "wb_clear": "板書 · 清空",
+      "wb_delete": "板書 · 刪除",
+      "wb_draw_text": "板書 · 文字",
+      "wb_draw_shape": "板書 · 圖形",
+      "wb_draw_chart": "板書 · 圖表",
+      "wb_draw_latex": "板書 · 公式",
+      "wb_draw_table": "板書 · 表格",
+      "wb_draw_line": "板書 · 線條",
+      "wb_draw_code": "板書 · 程式碼",
+      "wb_edit_code": "板書 · 改程式碼"
+    },
     "ended": "已結束",
     "unknown": "未知",
     "stopDiscussion": "結束討論",
@@ -253,7 +273,8 @@
       "emptyAgentResponses": "智能體連續無回應,討論已停止。請重新嘗試或檢查模型設定。",
       "streamInterrupted": "資料串流意外中斷,討論未能完成。請重新嘗試。",
       "teacherNoResponse": "老師沒有回應，請重試。",
-      "teacherIncomplete": "老師未能完成回應，請重試。"
+      "teacherIncomplete": "老師未能完成回應，請重試。",
+      "modelBusy": "模型服務目前繁忙。請稍後再次傳送訊息，或在模型設定中切換可用模型。"
     },
     "elementReference": {
       "whiteboardChanged": "引用的白板元素已變更或無法使用，請重新選擇或移除引用後再傳送。",
@@ -275,7 +296,8 @@
     "interactiveMoreBelow": "下方還有內容",
     "tabs": {
       "lecture": "筆記",
-      "chat": "對話"
+      "chat": "互動",
+      "scenes": "場景"
     },
     "lectureNotes": {
       "empty": "播放課程後，筆記將在此顯示",
@@ -283,13 +305,29 @@
       "pageLabel": "第 {{n}} 頁",
       "currentPage": "目前頁面",
       "jumpToLine": "Jump to this line",
-      "jumpUnavailable": "Jump unavailable for this line"
+      "jumpUnavailable": "Jump unavailable for this line",
+      "discussNow": "現在聊聊",
+      "discussNowBusy": "先結束目前的對話",
+      "momentOutcome": {
+        "joined": "已加入",
+        "skipped": "已略過",
+        "autoSkipped": "錯過了",
+        "notShown": "未出場"
+      }
     },
     "badge": {
       "qa": "Q&A",
       "discussion": "討論",
       "aside": "助教答疑",
-      "lecture": "授課"
+      "lecture": "授課",
+      "asideClassmate": "小聲交流"
+    },
+    "panelLabel": "課堂互動",
+    "collapsePanel": "收起互動欄",
+    "conversationLog": "對話紀錄",
+    "softCloseCountdown": {
+      "qa": "{{seconds}} 秒後結束問答，回到講課",
+      "discussion": "{{seconds}} 秒後結束討論，回到講課"
     }
   },
   "actions": {
@@ -335,7 +373,18 @@
     "join": "加入討論",
     "skip": "略過",
     "pause": "暫停",
-    "resume": "繼續"
+    "resume": "繼續",
+    "offerLabel": "{{name}} 發起討論",
+    "autoSkipHint": "{{seconds}} 秒後自動略過",
+    "countdownPaused": "倒數已暫停，準備好再選擇",
+    "question": "提問",
+    "joinTeacher": "一起想想",
+    "teacherOfferLabel": "{{name}} 提了一個問題",
+    "review": "檢討",
+    "joinReview": "一起檢討",
+    "reviewOfferLabel": "測驗檢討",
+    "answerFirst": "我來答",
+    "listenFirst": "先聽聽大家"
   },
   "voice": {
     "startListening": "語音輸入",
@@ -368,6 +417,99 @@
     "chatPanel": {
       "expand": "展開會話區",
       "collapse": "收起會話區"
+    },
+    "collapseSceneSidebar": "收起場景欄",
+    "expandSceneSidebar": "展開場景欄",
+    "sceneRail": "場景",
+    "sceneRailItem": "第 {{n}} 頁：{{title}}",
+    "headerMenu": "更多：語言、主題、設定、專業模式、匯出",
+    "exportMenu": "匯出",
+    "expandInteractionPanel": "展開互動欄",
+    "pageCounter": "第 {{current}} / {{total}} 頁",
+    "previousScene": "上一頁",
+    "nextScene": "下一頁",
+    "play": "播放",
+    "pause": "暫停",
+    "pauseAnswer": "暫停回答",
+    "resumeAnswer": "繼續回答",
+    "playbackSpeed": "播放速度",
+    "playbackMenu": "更多：播放速度、音量、自動播放",
+    "mute": "靜音",
+    "unmute": "取消靜音",
+    "volume": "音量",
+    "whiteboardToggle": "白板",
+    "caption": {
+      "lecturing": "講解中",
+      "paused": "已暫停，等你發言",
+      "answering": "回答中",
+      "discussing": "討論中",
+      "resumeIn": "{{seconds}} 秒後繼續講課",
+      "answeringYou": "正在回答你的問題",
+      "drawing": "邊講邊寫"
+    },
+    "pip": {
+      "badge": "課件 · 第 {{n}} 頁",
+      "return": "返回課件",
+      "returnLabel": "返回課件（第 {{n}} 頁）"
+    },
+    "composer": {
+      "raiseHand": "舉手",
+      "raiseHandHint": "舉手提問：老師講完目前這句後請你發言",
+      "raiseHandHintAssistant": "舉手提問：助教會在互動面板裡回答，老師繼續講課",
+      "raiseHandInLiveSession": "問答中可直接發言",
+      "lowerHand": "放下",
+      "lowerHandHint": "放下手，撤回提問",
+      "cuePlaceholder": "說出或輸入你的問題",
+      "answerPlaceholder": "說出或輸入你的回答",
+      "cueStatus": "輪到你發言了 · 課堂已暫停",
+      "cueAsked": "{{name}} 在等你的回答",
+      "cueHandBack": "輪到你了 · 想到什麼都可以說",
+      "send": "傳送",
+      "cancelRecording": "取消錄音",
+      "handRaised": "已舉手 · 講完這句就請你發言",
+      "handRaisedStep": "已舉手 · 這一步結束就請你發言",
+      "handRaisedAssistant": "已舉手 · 助教會在互動面板裡回答你",
+      "raisedPlaceholder": "可以先寫下問題...",
+      "followUpPlaceholder": "繼續追問...",
+      "referencePlaceholder": "關於這個{{type}}，你想問什麼？",
+      "mentionMenu": "點名問誰",
+      "mentionPlaceholder": "輸入你的問題，或用 @ 點名問某個人",
+      "handLowered": "已放下手"
+    },
+    "handRaise": {
+      "raised": "你舉手了",
+      "aheadOfDiscussion": "你舉手了，{{name}} 的討論排在你之後",
+      "calledBy": "{{name}} 請你發言",
+      "pendingQuestion": "排隊中 · 老師講完這句就回答",
+      "pendingQuestionStep": "排隊中 · 老師完成目前步驟就回答",
+      "assistantPrompt": "請說出你的問題，我來幫你解答",
+      "assistantAnswering": "助教正在回答…",
+      "agentAnswering": "{{name}}正在回答…",
+      "askedBy": "{{name}} 問你：{{prompt}}",
+      "handBack": "{{name}} 把話交給了你",
+      "cueReplies": {
+        "think": "我想想…",
+        "unsure": "我不太確定",
+        "hint": "給我一點提示吧"
+      }
+    },
+    "participants": {
+      "label": "課堂成員",
+      "online": "{{count}} 人在線",
+      "speaking": "講解中",
+      "answering": "回答中",
+      "wantsToSpeak": "想發言",
+      "handRaised": "舉手中",
+      "more": "另外 {{count}} 位成員",
+      "cardLabel": "{{name}}，{{status}}",
+      "askThem": "問問 {{name}}"
+    },
+    "courseComplete": "課程完成",
+    "proModeDisabledHint": "此頁面無法編輯——開啟課程投影片以使用 Pro 模式編輯。",
+    "ownClassmates": {
+      "title": "這堂課由本課自己的同學出場",
+      "description": "你在首頁選的預設同學會保留，用於新課程和沒有自帶同學的課程。",
+      "alwaysPreset": "始終使用我的預設同學"
     }
   },
   "edit": {
@@ -810,7 +952,14 @@
     "mobileEmpty": "老師還沒有新增板書",
     "mobileEmptyHint": "老師補充的推導、公式和圖示會顯示在這裡",
     "zoomIn": "放大板書",
-    "zoomOut": "縮小板書"
+    "zoomOut": "縮小板書",
+    "drawing": "{{name}} 正在板書",
+    "drawingAnonymous": "正在板書",
+    "zoom": "縮放",
+    "fit": "適應視窗",
+    "historyWithCount": "歷史記錄（{{count}} 筆）",
+    "undo": "復原",
+    "restoreSnapshot": "還原 #{{index}}"
   },
   "quiz": {
     "title": "課堂小測",
@@ -867,7 +1016,16 @@
     "startRecording": "開始錄音",
     "raiseHand": "舉手",
     "lowerHand": "放下手",
-    "handRaised": "已舉手"
+    "handRaised": "已舉手",
+    "classMembers": "課堂成員",
+    "classMoment": "課堂事件",
+    "stopQA": "結束問答",
+    "handRaisedQueued": "已舉手 · 老師講完這句就回答你",
+    "handRaisedQueuedStep": "已舉手 · 老師完成目前步驟就回答你",
+    "handRaisedDelivered": "你的問題已送出",
+    "cancelQueuedQuestion": "撤回",
+    "queuedQuestionNotSent": "舉手提問未送出",
+    "queuedQuestionRestored": "已恢復你未送出的提問"
   },
   "pbl": {
     "emptyProject": "PBL專案尚未生成，請透過課程生成建立",
@@ -1153,7 +1311,10 @@
     "runOutlining": "正在生成大綱…",
     "runAwaitingConfirmation": "等待確認",
     "runGenerating": "生成中 {{completed}}/{{total}}",
-    "runPaused": "已暫停"
+    "runPaused": "已暫停",
+    "moreActions": "更多操作",
+    "openCourse": "開啟課程 {{name}}",
+    "openFolder": "開啟資料夾 {{name}}"
   },
   "upload": {
     "courseMaterialFormats": "支援 {{formats}}",
@@ -2002,7 +2163,8 @@
       "moreModels": "等 {{n}} 個",
       "alsoProvides": "同一金鑰還提供{{list}}。",
       "modelsRouting": "模型與預設路由",
-      "viewStats": "查看統計"
+      "viewStats": "查看統計",
+      "keyStorage": "金鑰加密保存在伺服器上，之後不再顯示。連接後會將此方案推薦的模型套用到課程環節；如果會取代環節目前所用的模型（你選的模型或伺服器預設值），會先徵求你的確認。"
     },
     "skills": {
       "nav": "技能",
@@ -2029,7 +2191,10 @@
       "deleting": "正在刪除…",
       "deleteTitle": "刪除技能？",
       "deleteConfirm": "這會從你的帳號中移除該技能，且無法復原。",
-      "deleteFailed": "技能刪除失敗，請重試。"
+      "deleteFailed": "技能刪除失敗，請重試。",
+      "publicSkills": "Local public skills",
+      "emptyPublicSkills": "No local public skills were discovered.",
+      "publicDetailNote": "This skill was discovered from a local public skill directory. It is read-only and not bundled with OpenMAIC."
     },
     "ttsBrowserNativeTimelineNotice": "瀏覽器內建 TTS 不支援編輯器時間軸的音訊功能（試聽、重新生成、全部配音）。切換到受管 TTS 供應商即可逐句生成和管理音訊。",
     "courseModels": {
@@ -2394,6 +2559,28 @@
     "webFetchSharedKeyHint": "此金鑰也用於與同一供應商進行對話。修改或移除金鑰也會影響對話。",
     "autoConfirmRecommended": "自動確認推薦選項",
     "autoConfirmRecommendedDesc": "Agent 提問並給出推薦選項時，若你一段時間內沒有操作，倒數結束後自動選擇推薦項。任何操作都會停止倒數。",
+    "syncToDesktop": "Sync to desktop",
+    "syncToDesktopSuccess": "Model settings synced to the desktop app",
+    "syncToDesktopFailed": "Could not sync model settings to the desktop app",
+    "themeWithCurrent": "主題：{{theme}}",
+    "autoAgentCountAuto": "由 AI 決定",
+    "classAtmosphere": "班風",
+    "classAtmosphereDesc": "生成什麼樣的同學",
+    "classAtmosphereOptions": {
+      "focused": "安靜專注",
+      "conversational": "有來有往",
+      "lively": "熱鬧"
+    },
+    "classroomSection": "課堂",
+    "teacherMayCallOnLearner": "允許老師點我的名",
+    "teacherMayCallOnLearnerDesc": "開啟後，老師可能會像點同學一樣直接點你回答。關閉時，老師只向全班提問，不會單獨點你。",
+    "presetAgentsInGeneratedCourses": "始終使用我的預設同學",
+    "presetAgentsInGeneratedCoursesDesc": "開啟後，自帶同學的課程也換成你在首頁選的預設同學；關閉時，這類課程由本課自己的同學出場。",
+    "resetSuccess": "已成功重設為預設設定",
+    "saveSuccess": "設定已儲存",
+    "saveFailed": "儲存失敗，請重試",
+    "qwenCloneRefText": "請輸入與參考音訊完全一致的逐字稿",
+    "providerVeo": "Veo（Google）",
     "account": {
       "nav": "帳號",
       "loading": "正在讀取帳號…",
@@ -2682,7 +2869,8 @@
       "retrySkills": "重试",
       "noSkillMatch": "没有匹配“{{query}}”的 Skill",
       "launchPlaceholder": "描述你想創造的學習體驗",
-      "launchSend": "開始構建"
+      "launchSend": "開始構建",
+      "publicSkillsGroup": "Local Public Skills"
     },
     "nav": {
       "search": "搜尋",

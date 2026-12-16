@@ -76,8 +76,11 @@ export function mapInteractiveLibraryUrl(
         ? /^\/npm\/(.+)$/.exec(url.pathname)?.[1]
         : url.pathname.slice(1);
     if (!path) return undefined;
-    if (path.includes('%')) return undefined;
-    const match = /^(@[^/]+\/[^/@]+|[^/@]+)(?:@([^/]+))?(?:\/(.*))?$/.exec(path);
+    // URL.pathname encodes a caret on newer runtimes. Normalize only npm's
+    // version prefix, leaving encoded paths and package names unsupported.
+    const packagePath = path.replace(/@%5e(?=\d)/i, '@^');
+    if (packagePath.includes('%')) return undefined;
+    const match = /^(@[^/]+\/[^/@]+|[^/@]+)(?:@([^/]+))?(?:\/(.*))?$/.exec(packagePath);
     if (!match) return undefined;
     name = match[1]!;
     version = match[2] ?? '';

@@ -11,12 +11,14 @@ import {
   type RefCallback,
 } from 'react';
 import type { SessionType } from '@/lib/types/chat';
+import type { ClassroomContext } from '@/lib/types/chat';
 import type { DiscussionRequest } from '@/components/roundtable';
 import type { Action } from '@/lib/types/action';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { useStageStore } from '@/lib/store';
-import { buildLectureNotes } from '@/lib/chat/lecture-notes';
+import { collectLectureMoments } from '@/lib/chat/class-presence';
+import { buildLectureNoteMoments, buildLectureNotes } from '@/lib/chat/lecture-notes';
 import { PanelRightClose, BookOpen, MessageSquare } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import {
@@ -38,6 +40,9 @@ interface ChatAreaProps {
     host: HTMLDivElement | null;
     onHostChange: RefCallback<HTMLDivElement>;
   };
+  participantsSlot?: React.ReactNode;
+  composerSlot?: React.ReactNode;
+  momentSlot?: React.ReactNode;
   onTabChange?: (tab: 'lecture' | 'chat') => void;
   className?: string;
   width?: number;
@@ -73,6 +78,7 @@ interface ChatAreaProps {
   currentActionIndex?: number | null;
   canJumpToAction?: (sceneId: string, actionIndex: number) => boolean;
   onJumpToAction?: (sceneId: string, actionIndex: number) => void;
+  classroomContext?: ClassroomContext;
 }
 
 export type SpeechSource = 'lecture' | 'reply' | 'question';
@@ -91,6 +97,7 @@ export interface ChatAreaRef {
   endAsideSession: () => Promise<void>;
   startDiscussion: (request: DiscussionRequest) => Promise<void>;
   startLecture: (sceneId: string) => Promise<string>;
+  recordLectureMoment: ReturnType<typeof useChatSessions>['recordLectureMoment'];
   addLectureMessage: (sessionId: string, action: Action, actionIndex: number) => void;
   getIsStreaming: () => boolean;
   getActiveSessionType: () => string | null;
@@ -111,6 +118,9 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
     {
       mobile = false,
       mobileQuickReply,
+      participantsSlot,
+      composerSlot,
+      momentSlot,
       onTabChange,
       className,
       width = DEFAULT_WIDTH,
@@ -137,6 +147,7 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
       currentActionIndex,
       canJumpToAction,
       onJumpToAction,
+      classroomContext,
     },
     ref,
   ) => {
@@ -146,7 +157,6 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
       sessions,
       activeSessionId,
       activeSessionType,
-      expandedSessionIds,
       isStreaming,
       createSession,
       endSession,
@@ -159,7 +169,7 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
       startDiscussion,
       startLecture,
       addLectureMessage,
-      toggleSessionExpand,
+      recordLectureMoment,
       getLectureMessageId,
       pauseBuffer,
       resumeBuffer,
@@ -170,6 +180,7 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
       sendAsideMessage,
       endAsideSession,
     } = useChatSessions({
+      classroomContext,
       onLiveSpeech,
       onSpeechProgress,
       onThinking,
@@ -196,7 +207,9 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
       });
     }, [asideSessionId, isAsideStreaming]);
 
-    const [activeTab, setActiveTab] = useState<'lecture' | 'chat'>('lecture');
+    const [activeTab, setActiveTab] = useState<'lecture' | 'chat'>(
+      participantsSlot && !mobile ? 'chat' : 'lecture',
+    );
     const [noteTarget, setNoteTarget] = useState<{ sceneId: string; actionIndex: number } | null>(
       null,
     );
@@ -216,6 +229,10 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
     // Derive lecture notes directly from scenes — updates reactively as scenes stream in.
     const lectureNotes = useMemo(() => buildLectureNotes(scenes), [scenes]);
 
+    const moments = useMemo(
+      () => buildLectureNoteMoments(scenes, collectLectureMoments(sessions)),
+      [scenes, sessions],
+    );
     // Filter out lecture sessions for the Chat tab
     const chatSessions = useMemo(() => sessions.filter((s) => s.type !== 'lecture'), [sessions]);
     const activeChatSession = mobileQuickReply
@@ -239,11 +256,11 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
       )?.id ?? null;
     const quickReplyHost = mobileQuickReply?.host;
 
-    // On phones the panel owns scrolling across sessions. Stream updates may
-    // follow its bottom, but must not move it while someone reads older replies.
+    // Follow live replies only while the reader is at the bottom of the transcript.
     useEffect(() => {
       const panel = chatScrollRef.current;
-      if (!mobile || activeTab !== 'chat' || messageTarget || !panel || !panel.clientHeight) return;
+      if (collapsed || activeTab !== 'chat' || messageTarget || !panel || !panel.clientHeight)
+        return;
       // A scroll event can arrive after this render. Allow the browser to clamp
       // the previous position when the submitted reply buttons are removed.
       const bottom = Math.max(0, panel.scrollHeight - panel.clientHeight);
@@ -253,7 +270,15 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
       if (followReplies.current && !touchingChat.current) {
         scrollChatToBottom();
       }
-    }, [mobile, activeTab, chatSessions, messageTarget, quickReplyHost, scrollChatToBottom]);
+    }, [collapsed, activeTab, chatSessions, messageTarget, quickReplyHost, scrollChatToBottom]);
+
+    useEffect(() => {
+      if (activeTab === 'chat' && messageTarget) {
+        chatScrollRef.current
+          ?.querySelector('[data-active-message]')
+          ?.scrollIntoView({ block: 'nearest' });
+      }
+    }, [activeTab, messageTarget]);
 
     // Whether there's an active discussion/QA session (for amber dot on Chat tab)
     const hasActiveChatSession = useMemo(
@@ -315,7 +340,7 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
 
     const switchToTab = useCallback(
       (tab: 'lecture' | 'chat', { followLatest = false }: { followLatest?: boolean } = {}) => {
-        if (mobile && tab === 'chat' && followLatest) {
+        if (tab === 'chat' && (!mobile || followLatest)) {
           followReplies.current = true;
           scrollChatToBottom();
         }
@@ -341,6 +366,7 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
       startDiscussion,
       startLecture,
       addLectureMessage,
+      recordLectureMoment,
       getIsStreaming: () => isStreaming,
       getActiveSessionType: () => activeSessionType,
       getLectureMessageId,
@@ -373,7 +399,6 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
             );
           const message = matches.find((item) => item.id === activeBubbleId) ?? matches[0];
           if (!message) continue;
-          if (!expandedSessionIds.has(session.id)) toggleSessionExpand(session.id);
           switchToTab('chat');
           setMessageTarget(message.id);
           return true;
@@ -441,7 +466,7 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
           <Tabs
             value={activeTab}
             onValueChange={(v) => switchToTab(v as 'lecture' | 'chat')}
-            className="flex flex-col h-full gap-0"
+            className="flex min-h-0 flex-1 flex-col gap-0"
           >
             {/* Tab header row */}
             <div className="h-10 flex items-center gap-1 shrink-0 mt-3 mb-1 px-3">
@@ -465,6 +490,7 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
 
               {onCollapseChange && (
                 <button
+                  aria-label={t('chat.collapsePanel')}
                   onClick={() => onCollapseChange(true)}
                   className="w-7 h-7 shrink-0 rounded-lg flex items-center justify-center bg-gray-100/80 dark:bg-gray-800/80 text-gray-500 dark:text-gray-400 ring-1 ring-black/[0.04] dark:ring-white/[0.06] hover:bg-gray-200/90 dark:hover:bg-gray-700/90 hover:text-gray-700 dark:hover:text-gray-200 active:scale-90 transition-all duration-200"
                 >
@@ -473,11 +499,17 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
               )}
             </div>
 
+            {activeTab === 'chat' && participantsSlot}
+            {momentSlot}
             {/* Notes Tab */}
             <TabsContent value="lecture" className="flex-1 overflow-hidden flex flex-col">
               <LectureNotesView
                 mobile={mobile}
                 notes={lectureNotes}
+                moments={moments}
+                describeAgent={(id) =>
+                  classroomContext?.roster.find((a) => (id ? a.id === id : a.role === 'teacher'))
+                }
                 target={noteTarget}
                 currentSceneId={currentSceneId}
                 currentActionIndex={currentActionIndex}
@@ -505,8 +537,8 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
                   touchingChat.current = false;
                 }}
                 className={cn(
-                  'flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-2 scrollbar-hide',
-                  mobile && 'overscroll-contain [overflow-anchor:none]',
+                  'flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 scrollbar-hide [overflow-anchor:none]',
+                  mobile && 'overscroll-contain',
                 )}
               >
                 {chatSessions.length === 0 ? (
@@ -522,32 +554,29 @@ export const ChatArea = forwardRef<ChatAreaRef, ChatAreaProps>(
                     </p>
                   </div>
                 ) : (
-                  <>
-                    <SessionList
-                      mobile={mobile}
-                      revealMessageId={messageTarget}
-                      sessions={chatSessions}
-                      expandedSessionIds={expandedSessionIds}
-                      isStreaming={isStreaming}
-                      activeBubbleId={messageTarget ?? activeBubbleId}
-                      quickReplyTarget={
-                        mobileQuickReply && activeChatSession
-                          ? {
-                              sessionId: activeChatSession.id,
-                              messageId: quickReplyMessageId,
-                              onHostChange: mobileQuickReply.onHostChange,
-                            }
-                          : undefined
-                      }
-                      onToggleExpand={toggleSessionExpand}
-                      onEndSession={handleEndSession}
-                      onContinueSession={continueSoftClosingSession}
-                    />
-                  </>
+                  <SessionList
+                    mobile={mobile}
+                    sessions={chatSessions}
+                    streamingSessionId={isStreaming ? activeSessionId : null}
+                    streamingAsideId={isAsideStreaming ? asideSessionId : null}
+                    activeBubbleId={messageTarget ?? activeBubbleId}
+                    quickReplyTarget={
+                      mobileQuickReply && activeChatSession
+                        ? {
+                            sessionId: activeChatSession.id,
+                            messageId: quickReplyMessageId,
+                            onHostChange: mobileQuickReply.onHostChange,
+                          }
+                        : undefined
+                    }
+                    onEndSession={handleEndSession}
+                    onContinueSession={continueSoftClosingSession}
+                  />
                 )}
               </div>
             </TabsContent>
           </Tabs>
+          {composerSlot && <div className="shrink-0 border-t border-line p-3">{composerSlot}</div>}
         </div>
       </div>
     );

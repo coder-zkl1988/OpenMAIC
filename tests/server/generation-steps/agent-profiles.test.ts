@@ -31,11 +31,19 @@ function answer(agents: unknown[]) {
 }
 
 const classroom = [
-  { name: 'Ms. Lee', role: 'teacher', persona: 'Calm.', avatar: '/a.png', color: '#111' },
+  {
+    name: 'Ms. Lee',
+    role: 'teacher',
+    persona:
+      'She guides learners through a worked example one step at a time. She pauses for them to explain their reasoning.',
+    avatar: '/a.png',
+    color: '#111',
+  },
   {
     name: 'Sam',
     role: 'student',
-    persona: 'Curious.',
+    persona:
+      'She likes to predict an outcome and compare it with the experiment. She asks direct questions about surprises.',
     voice: 'tts-a::v1',
     voiceDesign: { identity: 'young boy', texture: 'bright', delivery: 'quick' },
   },

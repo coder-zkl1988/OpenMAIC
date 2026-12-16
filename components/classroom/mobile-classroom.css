@@ -210,17 +210,13 @@ body:has([data-classroom-stage][data-mobile='true']) {
 [data-mobile='true']:has([data-mobile-toolbar] [data-discussion-action='end']) [data-session-end] {
   display: none;
 }
-[data-chat-session] > button {
-  min-height: 44px;
-  gap: 8px;
-}
-[data-chat-session] [data-chat-bubble] {
+[data-mobile='true'] [data-chat-bubble] {
   padding: 7px 10px;
   font-size: 14px;
   line-height: 1.55;
   box-shadow: none;
 }
-[data-chat-session] [data-chat-bubble='user'] {
+[data-mobile='true'] [data-chat-bubble='user'] {
   background: var(--secondary);
   color: var(--secondary-foreground);
 }

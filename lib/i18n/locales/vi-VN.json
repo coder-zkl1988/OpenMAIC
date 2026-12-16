@@ -8,7 +8,8 @@
     "errorPrefix": "Lỗi: ",
     "loadingClassroom": "Đang tải lớp học...",
     "retry": "Thử lại",
-    "close": "Đóng"
+    "close": "Đóng",
+    "switchLanguage": "Đổi ngôn ngữ"
   },
   "home": {
     "resumeGeneration": "Tiếp tục tạo",
@@ -242,6 +243,25 @@
     "noConversations": "Chưa có cuộc trò chuyện",
     "startConversation": "Nhập tin nhắn bên dưới để bắt đầu",
     "noMessages": "Chưa có tin nhắn",
+    "actionTag": {
+      "group": "Whiteboard actions",
+      "spotlight": "Làm nổi bật",
+      "laser": "Bút laser",
+      "play_video": "Phát video",
+      "discussion": "Thảo luận",
+      "wb_open": "Bảng · Mở",
+      "wb_close": "Bảng · Đóng",
+      "wb_clear": "Bảng · Xóa sạch",
+      "wb_delete": "Bảng · Xóa",
+      "wb_draw_text": "Bảng · Văn bản",
+      "wb_draw_shape": "Bảng · Hình",
+      "wb_draw_chart": "Bảng · Biểu đồ",
+      "wb_draw_latex": "Bảng · Công thức",
+      "wb_draw_table": "Bảng · Bảng biểu",
+      "wb_draw_line": "Bảng · Đường kẻ",
+      "wb_draw_code": "Bảng · Mã",
+      "wb_edit_code": "Bảng · Sửa mã"
+    },
     "ended": "đã kết thúc",
     "unknown": "Không rõ",
     "stopDiscussion": "Dừng thảo luận",
@@ -253,7 +273,8 @@
       "emptyAgentResponses": "Các tác nhân trả về nội dung rỗng nên thảo luận đã dừng. Hãy thử lại hoặc kiểm tra cài đặt model.",
       "streamInterrupted": "Luồng dữ liệu dừng bất ngờ, thảo luận chưa hoàn tất. Vui lòng thử lại.",
       "teacherNoResponse": "Giáo viên không phản hồi. Vui lòng thử lại.",
-      "teacherIncomplete": "Giáo viên chưa hoàn tất phản hồi. Vui lòng thử lại."
+      "teacherIncomplete": "Giáo viên chưa hoàn tất phản hồi. Vui lòng thử lại.",
+      "modelBusy": "Dịch vụ mô hình hiện đang quá tải. Hãy gửi lại tin nhắn sau hoặc chọn một mô hình khả dụng trong phần cài đặt mô hình."
     },
     "elementReference": {
       "whiteboardChanged": "Phần tử bảng trắng đã thay đổi hoặc không còn khả dụng. Hãy chọn lại hoặc xóa tham chiếu trước khi gửi.",
@@ -275,7 +296,8 @@
     "interactiveMoreBelow": "Còn nội dung bên dưới",
     "tabs": {
       "lecture": "Ghi chú",
-      "chat": "Trò chuyện"
+      "chat": "Tương tác",
+      "scenes": "Cảnh"
     },
     "lectureNotes": {
       "empty": "Ghi chú sẽ hiện ở đây sau khi phát bài giảng",
@@ -283,13 +305,29 @@
       "pageLabel": "Trang {{n}}",
       "currentPage": "Hiện tại",
       "jumpToLine": "Nhảy tới dòng này",
-      "jumpUnavailable": "Dòng này không nhảy tới được"
+      "jumpUnavailable": "Dòng này không nhảy tới được",
+      "discussNow": "Thảo luận ngay",
+      "discussNowBusy": "Hãy kết thúc cuộc trò chuyện đang mở trước",
+      "momentOutcome": {
+        "joined": "Đã tham gia",
+        "skipped": "Đã bỏ qua",
+        "autoSkipped": "Đã lỡ",
+        "notShown": "Không có trong lớp này"
+      }
     },
     "badge": {
       "qa": "HỎI ĐÁP",
       "discussion": "THẢO LUẬN",
       "aside": "Trợ lý",
-      "lecture": "GIẢNG"
+      "lecture": "GIẢNG",
+      "asideClassmate": "Trao đổi nhỏ"
+    },
+    "panelLabel": "Tương tác lớp học",
+    "collapsePanel": "Thu gọn bảng tương tác",
+    "conversationLog": "Lịch sử trò chuyện",
+    "softCloseCountdown": {
+      "qa": "Phần hỏi đáp kết thúc sau {{seconds}} giây, rồi quay lại bài giảng",
+      "discussion": "Thảo luận kết thúc sau {{seconds}} giây, rồi quay lại bài giảng"
     }
   },
   "actions": {
@@ -335,7 +373,18 @@
     "join": "Tham gia",
     "skip": "Bỏ qua",
     "pause": "Tạm dừng",
-    "resume": "Tiếp tục"
+    "resume": "Tiếp tục",
+    "offerLabel": "{{name}} muốn bắt đầu thảo luận",
+    "autoSkipHint": "Tự động bỏ qua sau {{seconds}} giây",
+    "countdownPaused": "Đã tạm dừng đếm ngược: chọn khi bạn sẵn sàng",
+    "question": "Câu hỏi",
+    "joinTeacher": "Cùng suy nghĩ",
+    "teacherOfferLabel": "{{name}} đặt một câu hỏi",
+    "review": "Ôn lại",
+    "joinReview": "Cùng ôn lại",
+    "reviewOfferLabel": "Ôn lại bài kiểm tra",
+    "answerFirst": "Để mình trả lời",
+    "listenFirst": "Nghe mọi người trước"
   },
   "voice": {
     "startListening": "Nhập bằng giọng nói",
@@ -368,6 +417,99 @@
     "chatPanel": {
       "expand": "Hiện bảng hội thoại",
       "collapse": "Ẩn bảng hội thoại"
+    },
+    "collapseSceneSidebar": "Thu gọn danh sách cảnh",
+    "expandSceneSidebar": "Mở rộng danh sách cảnh",
+    "sceneRail": "Cảnh",
+    "sceneRailItem": "Trang {{n}}: {{title}}",
+    "headerMenu": "Thêm: ngôn ngữ, giao diện, cài đặt, chế độ Pro, xuất",
+    "exportMenu": "Xuất",
+    "expandInteractionPanel": "Mở rộng bảng tương tác",
+    "pageCounter": "Trang {{current}} / {{total}}",
+    "previousScene": "Cảnh trước",
+    "nextScene": "Cảnh tiếp theo",
+    "play": "Phát",
+    "pause": "Tạm dừng",
+    "pauseAnswer": "Tạm dừng câu trả lời",
+    "resumeAnswer": "Tiếp tục câu trả lời",
+    "playbackSpeed": "Tốc độ phát",
+    "playbackMenu": "Thêm: tốc độ phát, âm lượng, tự động phát",
+    "mute": "Tắt tiếng",
+    "unmute": "Bật tiếng",
+    "volume": "Âm lượng",
+    "whiteboardToggle": "Bảng",
+    "caption": {
+      "lecturing": "Đang giảng",
+      "paused": "Đã tạm dừng, đến lượt bạn nói",
+      "answering": "Đang trả lời",
+      "discussing": "Đang thảo luận",
+      "resumeIn": "Tiếp tục bài giảng sau {{seconds}} giây",
+      "answeringYou": "Đang trả lời câu hỏi của bạn",
+      "drawing": "Vừa giảng vừa viết bảng"
+    },
+    "pip": {
+      "badge": "Bài giảng · trang {{n}}",
+      "return": "Quay lại bài giảng",
+      "returnLabel": "Quay lại bài giảng (trang {{n}})"
+    },
+    "composer": {
+      "raiseHand": "Giơ tay",
+      "raiseHandHint": "Giơ tay: giáo viên sẽ mời bạn phát biểu khi hết câu này",
+      "raiseHandHintAssistant": "Giơ tay: trợ giảng trả lời trong bảng Tương tác, giáo viên vẫn tiếp tục giảng",
+      "raiseHandInLiveSession": "Trong phần hỏi đáp bạn có thể nói ngay",
+      "lowerHand": "Hạ tay",
+      "lowerHandHint": "Hạ tay và rút lại câu hỏi",
+      "cuePlaceholder": "Nói hoặc nhập câu hỏi của bạn",
+      "answerPlaceholder": "Nói hoặc nhập câu trả lời của bạn",
+      "cueStatus": "Đến lượt bạn nói · lớp học đang tạm dừng",
+      "cueAsked": "{{name}} đang chờ câu trả lời của bạn",
+      "cueHandBack": "Đến lượt bạn · nghĩ gì cứ nói",
+      "send": "Gửi",
+      "cancelRecording": "Hủy ghi âm",
+      "handRaised": "Đã giơ tay · đến lượt bạn khi hết câu này",
+      "handRaisedStep": "Đã giơ tay · đến lượt bạn khi xong bước này",
+      "handRaisedAssistant": "Đã giơ tay · trợ giảng sẽ trả lời bạn trong bảng Tương tác",
+      "raisedPlaceholder": "Bạn có thể viết câu hỏi trước...",
+      "followUpPlaceholder": "Hỏi tiếp...",
+      "referencePlaceholder": "{{type}}: bạn muốn hỏi gì về nội dung này?",
+      "mentionMenu": "Hỏi ai",
+      "mentionPlaceholder": "Nhập câu hỏi, hoặc @ để hỏi một người",
+      "handLowered": "Đã hạ tay"
+    },
+    "handRaise": {
+      "raised": "Bạn đã giơ tay",
+      "aheadOfDiscussion": "Bạn đã giơ tay, phần thảo luận của {{name}} xếp sau bạn",
+      "calledBy": "{{name}} mời bạn phát biểu",
+      "pendingQuestion": "Đang chờ · sẽ trả lời khi hết câu này",
+      "pendingQuestionStep": "Đang chờ · sẽ trả lời khi xong bước này",
+      "assistantPrompt": "Hãy nói câu hỏi của bạn, mình sẽ giúp bạn.",
+      "assistantAnswering": "Trợ giảng đang trả lời…",
+      "agentAnswering": "{{name}} đang trả lời…",
+      "askedBy": "{{name}} hỏi bạn: {{prompt}}",
+      "handBack": "{{name}} nhường lời cho bạn",
+      "cueReplies": {
+        "think": "Để mình nghĩ đã…",
+        "unsure": "Mình không chắc lắm",
+        "hint": "Cho mình gợi ý nhé"
+      }
+    },
+    "participants": {
+      "label": "Thành viên",
+      "online": "{{count}} người trực tuyến",
+      "speaking": "Đang nói",
+      "answering": "Đang trả lời",
+      "wantsToSpeak": "Muốn phát biểu",
+      "handRaised": "Đang giơ tay",
+      "more": "Thêm {{count}} thành viên",
+      "cardLabel": "{{name}}, {{status}}",
+      "askThem": "Hỏi {{name}}"
+    },
+    "courseComplete": "Đã học xong bài",
+    "proModeDisabledHint": "Trang này không sửa được — hãy mở một slide bài học để dùng chế độ Pro.",
+    "ownClassmates": {
+      "title": "Khóa học này có bạn học riêng",
+      "description": "Các bạn học cài sẵn của bạn được giữ lại cho khóa học mới và cho khóa học không có bạn học riêng.",
+      "alwaysPreset": "Luôn dùng bạn học cài sẵn của tôi"
     }
   },
   "edit": {
@@ -810,7 +952,14 @@
     "mobileEmpty": "Chưa có nội dung trên bảng",
     "mobileEmptyHint": "Các bước suy luận, công thức và sơ đồ giáo viên thêm sẽ hiển thị ở đây",
     "zoomIn": "Phóng to",
-    "zoomOut": "Thu nhỏ"
+    "zoomOut": "Thu nhỏ",
+    "drawing": "{{name}} đang viết bảng",
+    "drawingAnonymous": "Đang viết bảng",
+    "zoom": "Thu phóng",
+    "fit": "Vừa cửa sổ",
+    "historyWithCount": "Lịch sử ({{count}})",
+    "undo": "Hoàn tác",
+    "restoreSnapshot": "Khôi phục #{{index}}"
   },
   "quiz": {
     "title": "Câu đố",
@@ -867,7 +1016,16 @@
     "startRecording": "Bắt đầu ghi âm",
     "raiseHand": "Giơ tay",
     "lowerHand": "Hạ tay",
-    "handRaised": "Đã giơ tay"
+    "handRaised": "Đã giơ tay",
+    "classMembers": "Thành viên lớp",
+    "classMoment": "Sự kiện lớp học",
+    "stopQA": "Kết thúc hỏi đáp",
+    "handRaisedQueued": "Đã giơ tay · Giảng viên sẽ trả lời sau câu này",
+    "handRaisedQueuedStep": "Đã giơ tay · Giảng viên sẽ trả lời sau bước này",
+    "handRaisedDelivered": "Đã gửi câu hỏi của bạn",
+    "cancelQueuedQuestion": "Rút lại",
+    "queuedQuestionNotSent": "Câu hỏi giơ tay chưa được gửi",
+    "queuedQuestionRestored": "Đã khôi phục câu hỏi chưa gửi của bạn"
   },
   "pbl": {
     "emptyProject": "Chưa tạo dự án nào. Hãy tạo trong lúc soạn bài học.",
@@ -1153,7 +1311,10 @@
     "runOutlining": "Đang lập dàn ý…",
     "runAwaitingConfirmation": "Đang chờ xác nhận",
     "runGenerating": "Đang tạo {{completed}}/{{total}}",
-    "runPaused": "Đã tạm dừng"
+    "runPaused": "Đã tạm dừng",
+    "moreActions": "Thêm hành động",
+    "openCourse": "Mở khóa học {{name}}",
+    "openFolder": "Mở thư mục {{name}}"
   },
   "upload": {
     "courseMaterialFormats": "Hỗ trợ {{formats}}",
@@ -2002,7 +2163,8 @@
       "moreModels": "+{{n}} khác",
       "alsoProvides": "Cùng khóa này còn cung cấp {{list}}.",
       "modelsRouting": "Mô hình và định tuyến mặc định",
-      "viewStats": "Xem thống kê"
+      "viewStats": "Xem thống kê",
+      "keyStorage": "Khóa được mã hóa và lưu trên máy chủ, không hiển thị lại. Khi kết nối, các mô hình được gói này đề xuất sẽ được áp dụng cho các bước khóa học; nếu việc đó thay thế mô hình một bước đang dùng (mô hình bạn đã chọn hoặc mặc định của máy chủ), bạn sẽ được hỏi trước."
     },
     "skills": {
       "nav": "Skill",
@@ -2029,7 +2191,10 @@
       "deleting": "Đang xóa…",
       "deleteTitle": "Xóa skill?",
       "deleteConfirm": "Thao tác này sẽ xóa skill khỏi tài khoản của bạn và không thể hoàn tác.",
-      "deleteFailed": "Không thể xóa skill. Vui lòng thử lại."
+      "deleteFailed": "Không thể xóa skill. Vui lòng thử lại.",
+      "publicSkills": "Local public skills",
+      "emptyPublicSkills": "No local public skills were discovered.",
+      "publicDetailNote": "This skill was discovered from a local public skill directory. It is read-only and not bundled with OpenMAIC."
     },
     "ttsBrowserNativeTimelineNotice": "Giọng đọc của trình duyệt không hỗ trợ các chức năng âm thanh trên dòng thời gian của trình sửa (nghe thử, tạo lại, lồng tiếng hàng loạt). Hãy chuyển sang một nhà cung cấp giọng đọc có quản lý để tạo và quản lý âm thanh theo từng dòng.",
     "courseModels": {
@@ -2394,6 +2559,28 @@
     "webFetchSharedKeyHint": "Khóa này cũng được dùng để trò chuyện với nhà cung cấp này. Thay đổi hoặc xóa khóa sẽ ảnh hưởng đến trò chuyện.",
     "autoConfirmRecommended": "Tự động xác nhận câu trả lời đề xuất",
     "autoConfirmRecommendedDesc": "Khi tác nhân đặt câu hỏi kèm phương án đề xuất, phương án đó sẽ được chọn sau một khoảng đếm ngược ngắn nếu bạn không phản hồi. Mọi thao tác đều dừng đếm ngược.",
+    "syncToDesktop": "Sync to desktop",
+    "syncToDesktopSuccess": "Model settings synced to the desktop app",
+    "syncToDesktopFailed": "Could not sync model settings to the desktop app",
+    "themeWithCurrent": "Giao diện: {{theme}}",
+    "autoAgentCountAuto": "Để AI quyết định",
+    "classAtmosphere": "Không khí lớp học",
+    "classAtmosphereDesc": "Tạo ra những bạn học như thế nào",
+    "classAtmosphereOptions": {
+      "focused": "Yên tĩnh, tập trung",
+      "conversational": "Trao đổi qua lại",
+      "lively": "Sôi nổi"
+    },
+    "classroomSection": "Lớp học",
+    "teacherMayCallOnLearner": "Cho phép giáo viên gọi tên tôi",
+    "teacherMayCallOnLearnerDesc": "Khi bật, giáo viên có thể gọi tên bạn để hỏi, như với các bạn cùng lớp. Khi tắt, giáo viên chỉ hỏi cả lớp và không gọi riêng bạn.",
+    "presetAgentsInGeneratedCourses": "Luôn dùng bạn học cài sẵn của tôi",
+    "presetAgentsInGeneratedCoursesDesc": "Khi bật, các khóa học có bạn học riêng cũng dùng các bạn học bạn chọn ở trang chủ. Khi tắt, các khóa học đó do bạn học riêng của khóa học tham gia.",
+    "resetSuccess": "Đã đặt lại về cấu hình mặc định",
+    "saveSuccess": "Đã lưu cài đặt",
+    "saveFailed": "Không lưu được cài đặt, vui lòng thử lại",
+    "qwenCloneRefText": "Enter the verbatim transcript of the reference audio",
+    "providerVeo": "Veo (Google)",
     "account": {
       "nav": "Tài khoản",
       "loading": "Đang tải tài khoản…",
@@ -2682,7 +2869,8 @@
       "retrySkills": "重试",
       "noSkillMatch": "没有匹配“{{query}}”的 Skill",
       "launchPlaceholder": "Mô tả trải nghiệm học tập bạn muốn tạo",
-      "launchSend": "Bắt đầu tạo"
+      "launchSend": "Bắt đầu tạo",
+      "publicSkillsGroup": "Local Public Skills"
     },
     "nav": {
       "search": "Tìm kiếm",

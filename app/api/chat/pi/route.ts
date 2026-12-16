@@ -1,3 +1,4 @@
+import { boundClassroomContext } from '@/lib/chat/pi/bound-classroom-context';
 /**
  * Pi Director Chat API Endpoint
  *
@@ -33,7 +34,7 @@ import { resolveModel } from '@/lib/server/resolve-model';
 import { providerActionResponse, apiError } from '@/lib/server/api-response';
 import { providerActionRequired } from '@/lib/server/llm-error-response';
 import type { ThinkingConfig } from '@/lib/types/provider';
-import type { StatelessChatRequest } from '@/lib/types/chat';
+import type { ClassroomContext, StatelessChatRequest } from '@/lib/types/chat';
 import { resolveClassroomWebSearchConfig } from '@/lib/server/web-search-config';
 import { resolveWebFetchCapability } from '@/lib/server/web-fetch-config';
 import type { ClassroomFetchUrlOptions } from '@/lib/server/agent-runtime/fetch-url';
@@ -54,6 +55,94 @@ import {
 } from '@/lib/chat/pi/element-reference';
 
 const log = createLogger('Pi Chat API');
+
+function sanitizeClassroomContext(value: unknown): ClassroomContext | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const candidate = value as Record<string, unknown>;
+  if (!Array.isArray(candidate.roster)) return undefined;
+  const roster = candidate.roster
+    .filter((member): member is Record<string, unknown> => {
+      return Boolean(member && typeof member === 'object' && !Array.isArray(member));
+    })
+    .slice(0, 16)
+    .flatMap((member) => {
+      if (
+        typeof member.id !== 'string' ||
+        typeof member.name !== 'string' ||
+        typeof member.role !== 'string'
+      ) {
+        return [];
+      }
+      return [
+        {
+          id: member.id.slice(0, 120),
+          name: member.name.slice(0, 120),
+          role: member.role.slice(0, 40),
+          ...(typeof member.persona === 'string' ? { persona: member.persona.slice(0, 240) } : {}),
+        },
+      ];
+    });
+  const lectureValue = candidate.lecture;
+  const lecture =
+    lectureValue && typeof lectureValue === 'object' && !Array.isArray(lectureValue)
+      ? {
+          sceneId:
+            typeof (lectureValue as Record<string, unknown>).sceneId === 'string'
+              ? ((lectureValue as Record<string, unknown>).sceneId as string).slice(0, 120)
+              : null,
+          actionIndex:
+            typeof (lectureValue as Record<string, unknown>).actionIndex === 'number'
+              ? Math.max(
+                  0,
+                  Math.floor((lectureValue as Record<string, unknown>).actionIndex as number),
+                )
+              : null,
+          totalActions:
+            typeof (lectureValue as Record<string, unknown>).totalActions === 'number'
+              ? Math.max(
+                  0,
+                  Math.floor((lectureValue as Record<string, unknown>).totalActions as number),
+                )
+              : undefined,
+          ...(typeof (lectureValue as Record<string, unknown>).currentEvent === 'string'
+            ? {
+                currentEvent: (
+                  (lectureValue as Record<string, unknown>).currentEvent as string
+                ).slice(0, 240),
+              }
+            : {}),
+        }
+      : undefined;
+  const memory = Array.isArray(candidate.memory)
+    ? candidate.memory
+        .filter((event): event is Record<string, unknown> => {
+          return Boolean(event && typeof event === 'object' && !Array.isArray(event));
+        })
+        .slice(-12)
+        .flatMap((event) => {
+          if (
+            (event.kind !== 'learner' && event.kind !== 'agent' && event.kind !== 'event') ||
+            typeof event.text !== 'string'
+          ) {
+            return [];
+          }
+          return [
+            {
+              kind: event.kind as 'learner' | 'agent' | 'event',
+              ...(typeof event.speaker === 'string'
+                ? { speaker: event.speaker.slice(0, 120) }
+                : {}),
+              text: event.text.slice(-240),
+            },
+          ];
+        })
+    : undefined;
+  return {
+    roster,
+    ...(lecture ? { lecture } : {}),
+    ...(memory && memory.length > 0 ? { memory } : {}),
+  };
+}
 
 export async function POST(req: NextRequest) {
   // Like every owner-resolving route, a request whose credential an owner
@@ -186,7 +275,37 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
       return apiError('MISSING_API_KEY', 401, 'API Key is required');
     }
 
+    // Mentions are a routing hint, never an authority boundary. Keep only
+    // roster members resolved for this request so a forged id cannot make the
+    // director address an agent outside the classroom.
+    const requestedAddressedAgentIds = body.config.addressedAgentIds;
+    if (
+      requestedAddressedAgentIds !== undefined &&
+      (!Array.isArray(requestedAddressedAgentIds) ||
+        requestedAddressedAgentIds.length > 8 ||
+        requestedAddressedAgentIds.some(
+          (id) => typeof id !== 'string' || id.trim().length === 0 || id !== id.trim(),
+        ) ||
+        new Set(requestedAddressedAgentIds).size !== requestedAddressedAgentIds.length)
+    ) {
+      return apiError(
+        'INVALID_REQUEST',
+        400,
+        'config.addressedAgentIds must be an array of at most 8 unique, non-empty strings',
+      );
+    }
+    boundClassroomContext(body);
     const agentConfigs = resolveAgentConfigs(body);
+    if (
+      body.config.asideToLecture &&
+      (agentConfigs.length !== 1 || agentConfigs[0]?.role === 'teacher')
+    ) {
+      return apiError(
+        'INVALID_REQUEST',
+        400,
+        'A lecture aside requires a single classmate or teaching assistant.',
+      );
+    }
     const resolvedAgentIds = new Set(agentConfigs.map((agent) => agent.id));
     const unresolvedAgentIds = agentIds.filter((id) => !resolvedAgentIds.has(id));
     if (unresolvedAgentIds.length > 0) {
@@ -203,6 +322,19 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
         `No valid classroom agents found for config.agentIds: ${body.config.agentIds.join(', ')}`,
       );
     }
+
+    const addressedAgentIds = (requestedAddressedAgentIds ?? []).filter((id) =>
+      resolvedAgentIds.has(id),
+    );
+    const classroomContext = sanitizeClassroomContext(body.config.classroomContext);
+    const requestForDirector: StatelessChatRequest = {
+      ...body,
+      config: {
+        ...body.config,
+        addressedAgentIds,
+        classroomContext,
+      },
+    };
 
     const signal = req.signal;
 
@@ -221,7 +353,8 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
     const supportsToolImages = modelInfo?.capabilities?.vision === true;
     const enableWhiteboardTools = getPiEnableWhiteboardTools(body);
     const childRuntimeMode = isPiNativeChildRuntimeEnabled() ? 'native' : 'legacy';
-    const enableNativeChildSpotlight = isPiNativeChildSpotlightEnabled();
+    const enableNativeChildSpotlight =
+      !body.config.asideToLecture && isPiNativeChildSpotlightEnabled();
     const requestStartStageId = body.storeState.stage?.id;
     const validRequestStartStageId =
       typeof requestStartStageId === 'string' &&
@@ -259,7 +392,7 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
     }
     let nativeWebSearchConfig: Awaited<ReturnType<typeof resolveClassroomWebSearchConfig>>;
     let nativeWebFetch: ClassroomFetchUrlOptions | undefined;
-    if (childRuntimeMode === 'native') {
+    if (childRuntimeMode === 'native' && !body.config.asideToLecture) {
       try {
         const workspaceId = await requestWorkspaceId(req);
         nativeWebSearchConfig = await resolveClassroomWebSearchConfig(workspaceId);
@@ -310,7 +443,7 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
             : undefined;
 
         await runPiDirectorLoop({
-          body,
+          body: requestForDirector,
           elementReference,
           interactiveStateNote,
           agentConfigs,

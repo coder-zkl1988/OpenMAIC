@@ -13,7 +13,8 @@ const mocks = vi.hoisted(() => ({
     lastSeq: number | null;
     whiteboard: import('@/lib/types/stage').Whiteboard | null;
   } | null,
-  roundtableProps: undefined as Record<string, unknown> | undefined,
+  composerProps: undefined as Record<string, unknown> | undefined,
+  controlsProps: undefined as Record<string, unknown> | undefined,
   canvasProps: undefined as Record<string, unknown> | undefined,
   coursewareReferenceEnabled: true,
   topicActive: false,
@@ -200,6 +201,7 @@ vi.mock('@/lib/hooks/use-i18n', () => ({
 
 vi.mock('@/components/stage/scene-sidebar', () => ({ SceneSidebar: () => null }));
 vi.mock('@/components/header', () => ({ Header: () => null }));
+vi.mock('@/components/slide-renderer/SlideThumbnail', () => ({ SlideThumbnail: () => null }));
 vi.mock('@/components/canvas/canvas-area', async () => {
   const React = await import('react');
   return {
@@ -218,35 +220,40 @@ vi.mock('@/components/canvas/canvas-area', async () => {
     },
   };
 });
-vi.mock('@/components/roundtable', async () => {
+vi.mock('@/components/classroom/control-bar', async () => {
   const React = await import('react');
   return {
-    Roundtable: (props: Record<string, unknown>) => {
-      mocks.roundtableProps = props;
+    ControlBar: (props: Record<string, unknown>) => {
+      mocks.controlsProps = props;
+      return props.showElementReference
+        ? React.createElement(
+            'button',
+            {
+              'data-testid': 'toggle-pick',
+              onClick: props.onToggleElementPick as () => void,
+            },
+            'toggle pick',
+          )
+        : null;
+    },
+  };
+});
+vi.mock('@/components/classroom/interaction/composer', async () => {
+  const React = await import('react');
+  return {
+    Composer: (props: Record<string, unknown>) => {
+      mocks.composerProps = props;
       const pill = props.elementReferencePill as
-        | { sceneLabel: string; displaySummary: string; elementType: string }
+        | { sceneLabel: string; elementType: string; displaySummary: string }
         | undefined;
       return React.createElement(
         'div',
         null,
-        props.showElementReference
-          ? React.createElement(
-              'button',
-              {
-                type: 'button',
-                'data-testid': 'toggle-pick',
-                onClick: () => (props.onToggleElementPick as (() => void) | undefined)?.(),
-              },
-              'toggle pick',
-            )
-          : null,
         React.createElement(
           'button',
           {
-            type: 'button',
             'data-testid': 'send',
-            onClick: () =>
-              (props.onMessageSend as ((message: string) => void) | undefined)?.('Explain this'),
+            onClick: () => (props.onMessageSend as (message: string) => void)('Explain this'),
           },
           'send',
         ),
@@ -254,7 +261,7 @@ vi.mock('@/components/roundtable', async () => {
           ? React.createElement(
               'div',
               { 'data-testid': 'owner-pill' },
-              `${pill.sceneLabel} · ${pill.elementType} · ${pill.displaySummary}`,
+              [pill.sceneLabel, pill.elementType, pill.displaySummary].join(' · '),
             )
           : null,
       );
@@ -286,7 +293,7 @@ vi.mock('@/components/chat/chat-area', async () => {
         resumeBuffer: vi.fn(),
         resumeActiveSession: vi.fn(),
       }));
-      return null;
+      return React.createElement('div', null, props.composerSlot as import('react').ReactNode);
     }),
   };
 });
@@ -311,6 +318,18 @@ vi.mock('@/lib/playback', () => ({
       mocks.engineStop();
     }
     handleDiscussionError() {}
+    hasQueuedInterrupt() {
+      return false;
+    }
+    attachQuestion() {
+      return false;
+    }
+    queueUserInterrupt() {
+      return false;
+    }
+    getHandState() {
+      return null;
+    }
     getMode() {
       return mocks.engineMode;
     }
@@ -414,7 +433,7 @@ describe('PlaybackChromeRoot element-reference ownership', () => {
     stageState.stage.whiteboard = [];
     mocks.sendMessage.mockReset();
     mocks.sendMessage.mockResolvedValue(undefined);
-    mocks.roundtableProps = undefined;
+    mocks.composerProps = undefined;
     mocks.canvasProps = undefined;
     mocks.coursewareReferenceEnabled = true;
     mocks.topicActive = false;
@@ -503,7 +522,7 @@ describe('PlaybackChromeRoot element-reference ownership', () => {
     mocks.whiteboardOpen = true;
     stageState.stage.whiteboard = [board];
     await renderOwner();
-    expect(mocks.roundtableProps?.canPickSlideElement).toBe(true);
+    expect(mocks.controlsProps?.canPickElement).toBe(true);
     click('toggle-pick');
     act(() =>
       (mocks.canvasProps?.onPickWhiteboardElement as (element: unknown) => void)(textElement),
@@ -512,7 +531,7 @@ describe('PlaybackChromeRoot element-reference ownership', () => {
     expect(container.querySelector('[data-testid="owner-pill"]')?.textContent).toContain(
       'whiteboard.title · Text · First grounded fact',
     );
-    expect((mocks.roundtableProps?.canSendMessage as () => boolean)()).toBe(true);
+    expect((mocks.composerProps?.canSendMessage as () => boolean)()).toBe(true);
     click('send');
     expect(mocks.sendMessage.mock.calls[0][1].elementReference).toEqual({
       kind: 'whiteboard_element',
@@ -545,7 +564,7 @@ describe('PlaybackChromeRoot element-reference ownership', () => {
       }
       mocks.runtimeProjection = { stageId: 'stage-1', lastSeq: 7, whiteboard: board };
       await renderOwner();
-      expect(mocks.roundtableProps?.canPickSlideElement).toBe(false);
+      expect(mocks.controlsProps?.canPickElement).toBe(false);
       click('toggle-pick');
       expect(mocks.canvasProps?.elementPickActive).toBe(false);
       act(() =>
@@ -572,11 +591,11 @@ describe('PlaybackChromeRoot element-reference ownership', () => {
     );
     stageState.stage.whiteboard[0].elements = [];
     await rerenderOwner();
-    expect((mocks.roundtableProps?.canSendMessage as () => boolean)()).toBe(false);
+    expect((mocks.composerProps?.canSendMessage as () => boolean)()).toBe(false);
     expect(mocks.sendMessage).not.toHaveBeenCalled();
     expect(container.querySelector('[data-testid="owner-pill"]')).not.toBeNull();
-    act(() => (mocks.roundtableProps?.onClearElementReference as () => void)());
-    expect((mocks.roundtableProps?.canSendMessage as () => boolean)()).toBe(true);
+    act(() => (mocks.composerProps?.onClearElementReference as () => void)());
+    expect((mocks.composerProps?.canSendMessage as () => boolean)()).toBe(true);
   });
 
   it('does not clear a slide draft merely because the whiteboard opens', async () => {
@@ -617,7 +636,7 @@ describe('PlaybackChromeRoot element-reference ownership', () => {
 
       expect(mocks.whiteboardOpen).toBe(!startsOpen);
       // The destination surface is pickable, so only the transition cancels.
-      expect(mocks.roundtableProps?.canPickSlideElement).toBe(true);
+      expect(mocks.controlsProps?.canPickElement).toBe(true);
       expect(mocks.canvasProps?.elementPickActive).toBe(false);
     });
 
@@ -732,7 +751,7 @@ describe('PlaybackChromeRoot element-reference ownership', () => {
       mocks.engineMode = mode;
       await renderOwner();
       const speech = { inputSource: 'speech', transcriptionCallIds: ['first', 'second'] };
-      const send = mocks.roundtableProps?.onMessageSend as (
+      const send = mocks.composerProps?.onMessageSend as (
         text: string,
         attribution?: typeof speech,
       ) => Promise<void>;
@@ -749,7 +768,7 @@ describe('PlaybackChromeRoot element-reference ownership', () => {
     async (mode) => {
       mocks.engineMode = mode;
       await renderOwner();
-      expect(mocks.roundtableProps?.engineMode).toBe(mode);
+      expect(mocks.controlsProps?.engineState).toBe(mode);
 
       click('toggle-pick');
       click('pick-text');
@@ -780,9 +799,9 @@ describe('PlaybackChromeRoot element-reference ownership', () => {
     mocks.coursewareReferenceEnabled = false;
     await rerenderOwner();
 
-    expect(mocks.roundtableProps).toMatchObject({
+    expect(mocks.controlsProps).toMatchObject({
       showElementReference: false,
-      canPickSlideElement: false,
+      canPickElement: false,
       elementPickActive: false,
     });
     expect(container.querySelector('[data-testid="toggle-pick"]')).toBeNull();
@@ -803,9 +822,9 @@ describe('PlaybackChromeRoot element-reference ownership', () => {
       onInteractivePickerChange: (state: unknown) => pickerStates.push(state),
     });
 
-    expect(mocks.roundtableProps).toMatchObject({
+    expect(mocks.controlsProps).toMatchObject({
       showElementReference: true,
-      canPickSlideElement: true,
+      canPickElement: true,
     });
     click('toggle-pick');
     expect(pickerStates).toContainEqual({
@@ -987,7 +1006,7 @@ describe('PlaybackChromeRoot element-reference ownership', () => {
     expect(container.querySelector('[data-testid="owner-pill"]')).not.toBeNull();
 
     act(() => {
-      (mocks.roundtableProps?.onNextSlide as (() => void) | undefined)?.();
+      (mocks.controlsProps?.onNext as (() => void) | undefined)?.();
     });
     await act(async () => {
       await Promise.resolve();
@@ -1009,7 +1028,7 @@ describe('PlaybackChromeRoot element-reference ownership', () => {
     click('pick-text');
 
     act(() => {
-      (mocks.roundtableProps?.onNextSlide as (() => void) | undefined)?.();
+      (mocks.controlsProps?.onNext as (() => void) | undefined)?.();
     });
 
     expect(stageState.setCurrentSceneId).not.toHaveBeenCalled();
@@ -1065,7 +1084,7 @@ describe('PlaybackChromeRoot element-reference ownership', () => {
 
     expect(mocks.engineStop).toHaveBeenCalledOnce();
     act(() => previousEngineOptions?.onProgress?.({ actionIndex: 1, sceneId: scene.id }));
-    expect(mocks.roundtableProps?.currentActionIndex).toBe(0);
+    expect(mocks.chatAreaProps?.currentActionIndex).toBe(0);
   });
 
   it('does not resume manual playback after its engine is superseded', async () => {
@@ -1076,7 +1095,7 @@ describe('PlaybackChromeRoot element-reference ownership', () => {
       }),
     );
     await renderOwner();
-    const onPlayPause = mocks.roundtableProps?.onPlayPause as () => Promise<void>;
+    const onPlayPause = mocks.controlsProps?.onPlayPause as () => Promise<void>;
 
     let playPromise!: Promise<void>;
     act(() => {

@@ -15,6 +15,23 @@ function positiveIntegerFromEnv(name: string, fallback: number): number {
   return value;
 }
 
+function publicSkillDirsFromEnv(): string[] {
+  const raw = process.env.OPENMAIC_PUBLIC_SKILLS_DIRS?.trim();
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.filter((item): item is string => typeof item === 'string' && item.length > 0);
+    }
+  } catch {
+    if (raw.startsWith('[')) return [];
+  }
+  return raw
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 export const agentRuntimeConfig = {
   /** How often the runner scans for claimable sessions. */
   scanIntervalMs: numberFromEnv(process.env.OPENMAIC_AGENT_RUNTIME_SCAN_INTERVAL_MS, 1000),
@@ -70,6 +87,8 @@ export const agentRuntimeConfig = {
   },
   /** Directory skills are loaded from. Overridable so a deployment can mount its own set. */
   skillsDir: process.env.OPENMAIC_AGENT_SKILLS_DIR ?? `${process.cwd()}/skills/agent-runtime`,
+  /** Read-only local skill roots exposed by the desktop shell. */
+  publicSkillsDirs: publicSkillDirsFromEnv(),
   /** Classroom catalog is independent of the authoring skill directory. */
   classroomSkillsDir:
     process.env.OPENMAIC_CLASSROOM_SKILLS_DIR ?? `${process.cwd()}/skills/classroom`,

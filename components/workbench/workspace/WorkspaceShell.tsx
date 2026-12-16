@@ -2047,7 +2047,7 @@ function WorkspaceShellController({ initialPanes }: { readonly initialPanes: Wor
       data-ws-pane-steady={paneSteady || undefined}
       // A column, so the phone's bar (`md:hidden`) sits over the panes; the panes
       // keep their own row underneath, exactly as before on wider screens.
-      className="ws-root flex h-[100dvh] w-full flex-col overflow-hidden"
+      className="ws-root flex h-app w-full flex-col overflow-hidden"
       // The default only — the persisted width is applied to this same
       // variable in a layout effect, so server and client markup agree.
       style={

@@ -8,7 +8,8 @@
     "errorPrefix": "오류: ",
     "loadingClassroom": "강의실 불러오는 중...",
     "retry": "다시 시도",
-    "close": "닫기"
+    "close": "닫기",
+    "switchLanguage": "언어 전환"
   },
   "home": {
     "resumeGeneration": "생성 계속",
@@ -242,6 +243,25 @@
     "noConversations": "대화 없음",
     "startConversation": "아래에 메시지를 입력하여 채팅을 시작하세요",
     "noMessages": "아직 메시지가 없습니다",
+    "actionTag": {
+      "group": "Whiteboard actions",
+      "spotlight": "스포트라이트",
+      "laser": "레이저",
+      "play_video": "동영상 재생",
+      "discussion": "토론",
+      "wb_open": "판서 · 열기",
+      "wb_close": "판서 · 닫기",
+      "wb_clear": "판서 · 지우기",
+      "wb_delete": "판서 · 삭제",
+      "wb_draw_text": "판서 · 텍스트",
+      "wb_draw_shape": "판서 · 도형",
+      "wb_draw_chart": "판서 · 차트",
+      "wb_draw_latex": "판서 · 수식",
+      "wb_draw_table": "판서 · 표",
+      "wb_draw_line": "판서 · 선",
+      "wb_draw_code": "판서 · 코드",
+      "wb_edit_code": "판서 · 코드 편집"
+    },
     "ended": "종료됨",
     "unknown": "알 수 없음",
     "stopDiscussion": "토론 중단",
@@ -253,7 +273,8 @@
       "emptyAgentResponses": "에이전트가 빈 응답을 반환하여 토론이 중단되었습니다. 다시 시도하거나 모델 설정을 확인하세요.",
       "streamInterrupted": "스트림이 예기치 않게 종료되어 토론이 완료되지 않았습니다. 다시 시도해 주세요.",
       "teacherNoResponse": "선생님이 응답하지 않았습니다. 다시 시도해 주세요.",
-      "teacherIncomplete": "선생님이 응답을 마치지 못했습니다. 다시 시도해 주세요."
+      "teacherIncomplete": "선생님이 응답을 마치지 못했습니다. 다시 시도해 주세요.",
+      "modelBusy": "현재 모델 서비스가 혼잡합니다. 잠시 후 메시지를 다시 보내거나 모델 설정에서 사용 가능한 모델을 선택하세요."
     },
     "elementReference": {
       "whiteboardChanged": "참조한 화이트보드 요소가 변경되었거나 사용할 수 없습니다. 다시 선택하거나 참조를 제거한 후 보내세요.",
@@ -275,7 +296,8 @@
     "interactiveMoreBelow": "아래에 내용이 더 있습니다",
     "tabs": {
       "lecture": "노트",
-      "chat": "채팅"
+      "chat": "상호작용",
+      "scenes": "장면"
     },
     "lectureNotes": {
       "empty": "강의 재생 후 여기에 노트가 표시됩니다",
@@ -283,13 +305,29 @@
       "pageLabel": "{{n}}페이지",
       "currentPage": "현재",
       "jumpToLine": "Jump to this line",
-      "jumpUnavailable": "Jump unavailable for this line"
+      "jumpUnavailable": "Jump unavailable for this line",
+      "discussNow": "지금 이야기하기",
+      "discussNowBusy": "진행 중인 대화를 먼저 마쳐 주세요",
+      "momentOutcome": {
+        "joined": "참여함",
+        "skipped": "건너뜀",
+        "autoSkipped": "놓침",
+        "notShown": "이 반에 없음"
+      }
     },
     "badge": {
       "qa": "Q&A",
       "discussion": "토론",
       "aside": "어시스턴트",
-      "lecture": "강의"
+      "lecture": "강의",
+      "asideClassmate": "귓속말"
+    },
+    "panelLabel": "수업 상호작용",
+    "collapsePanel": "상호작용 패널 접기",
+    "conversationLog": "대화 기록",
+    "softCloseCountdown": {
+      "qa": "{{seconds}}초 후 Q&A를 마치고 강의로 돌아갑니다",
+      "discussion": "{{seconds}}초 후 토론을 마치고 강의로 돌아갑니다"
     }
   },
   "actions": {
@@ -335,7 +373,18 @@
     "join": "참여",
     "skip": "건너뛰기",
     "pause": "일시정지",
-    "resume": "재개"
+    "resume": "재개",
+    "offerLabel": "{{name}} 님이 토론을 제안했습니다",
+    "autoSkipHint": "{{seconds}}초 후 자동으로 건너뜁니다",
+    "countdownPaused": "카운트다운이 멈췄어요. 준비되면 선택하세요",
+    "question": "질문",
+    "joinTeacher": "같이 생각하기",
+    "teacherOfferLabel": "{{name}}의 질문",
+    "review": "복습",
+    "joinReview": "함께 복습하기",
+    "reviewOfferLabel": "퀴즈 복습",
+    "answerFirst": "제가 답할게요",
+    "listenFirst": "먼저 친구들 얘기 듣기"
   },
   "voice": {
     "startListening": "음성 입력",
@@ -368,6 +417,99 @@
     "chatPanel": {
       "expand": "대화 패널 펼치기",
       "collapse": "대화 패널 접기"
+    },
+    "collapseSceneSidebar": "장면 목록 접기",
+    "expandSceneSidebar": "장면 목록 펼치기",
+    "sceneRail": "장면",
+    "sceneRailItem": "{{n}}페이지: {{title}}",
+    "headerMenu": "더보기: 언어, 테마, 설정, 프로 모드, 내보내기",
+    "exportMenu": "내보내기",
+    "expandInteractionPanel": "상호작용 패널 펼치기",
+    "pageCounter": "{{current}} / {{total}} 페이지",
+    "previousScene": "이전 장면",
+    "nextScene": "다음 장면",
+    "play": "재생",
+    "pause": "일시정지",
+    "pauseAnswer": "답변 일시정지",
+    "resumeAnswer": "답변 재개",
+    "playbackSpeed": "재생 속도",
+    "playbackMenu": "더보기: 재생 속도, 볼륨, 자동 재생",
+    "mute": "음소거",
+    "unmute": "음소거 해제",
+    "volume": "볼륨",
+    "whiteboardToggle": "화이트보드",
+    "caption": {
+      "lecturing": "설명 중",
+      "paused": "일시정지됨 · 발언할 차례입니다",
+      "answering": "답변 중",
+      "discussing": "토론 중",
+      "resumeIn": "{{seconds}}초 후 수업 재개",
+      "answeringYou": "질문에 답하는 중",
+      "drawing": "판서하며 설명 중"
+    },
+    "pip": {
+      "badge": "슬라이드 · {{n}}페이지",
+      "return": "슬라이드로 돌아가기",
+      "returnLabel": "슬라이드로 돌아가기 ({{n}}페이지)"
+    },
+    "composer": {
+      "raiseHand": "손들기",
+      "raiseHandHint": "손들기: 선생님이 이 문장을 마친 뒤 발언을 요청합니다",
+      "raiseHandHintAssistant": "손들기: 선생님은 계속 강의하고, 보조 선생님이 상호작용 패널에서 답변합니다",
+      "raiseHandInLiveSession": "Q&A 중에는 바로 말할 수 있어요",
+      "lowerHand": "내리기",
+      "lowerHandHint": "손을 내리고 질문 취소",
+      "cuePlaceholder": "질문을 말하거나 입력하세요",
+      "answerPlaceholder": "말하거나 입력해서 답해 보세요",
+      "cueStatus": "발언할 차례입니다 · 수업 일시정지됨",
+      "cueAsked": "{{name}}이(가) 답을 기다리고 있어요",
+      "cueHandBack": "당신 차례예요 · 생각나는 대로 말해 보세요",
+      "send": "보내기",
+      "cancelRecording": "녹음 취소",
+      "handRaised": "손을 들었어요 · 이 문장이 끝나면 발언할 차례예요",
+      "handRaisedStep": "손을 들었어요 · 이 단계가 끝나면 발언할 차례예요",
+      "handRaisedAssistant": "손을 들었어요 · 보조 선생님이 상호작용 패널에서 답변해요",
+      "raisedPlaceholder": "질문을 먼저 적어 두세요...",
+      "followUpPlaceholder": "이어서 질문하기...",
+      "referencePlaceholder": "이 {{type}}에 대해 무엇을 묻고 싶나요?",
+      "mentionMenu": "누구에게 물어볼까요",
+      "mentionPlaceholder": "질문을 입력하거나 @로 물어볼 사람을 지목하세요",
+      "handLowered": "손을 내렸어요"
+    },
+    "handRaise": {
+      "raised": "손을 들었어요",
+      "aheadOfDiscussion": "손을 들었어요. {{name}} 님의 토론은 내 다음 순서예요",
+      "calledBy": "{{name}} 님이 발언을 요청했어요",
+      "pendingQuestion": "대기 중 · 이 문장이 끝나면 답변해요",
+      "pendingQuestionStep": "대기 중 · 이 단계가 끝나면 답변해요",
+      "assistantPrompt": "질문을 말해 주세요. 제가 도와드릴게요",
+      "assistantAnswering": "보조 선생님이 답변하는 중…",
+      "agentAnswering": "{{name}} 님이 답하는 중…",
+      "askedBy": "{{name}}의 질문: {{prompt}}",
+      "handBack": "{{name}}이(가) 당신에게 차례를 넘겼어요",
+      "cueReplies": {
+        "think": "잠깐 생각해 볼게요…",
+        "unsure": "잘 모르겠어요",
+        "hint": "힌트 좀 주세요"
+      }
+    },
+    "participants": {
+      "label": "참여자",
+      "online": "{{count}}명 접속 중",
+      "speaking": "설명 중",
+      "answering": "답변 중",
+      "wantsToSpeak": "발언 희망",
+      "handRaised": "손 든 상태",
+      "more": "참여자 {{count}}명 더 보기",
+      "cardLabel": "{{name}}, {{status}}",
+      "askThem": "{{name}}에게 물어보기"
+    },
+    "courseComplete": "강좌 완료",
+    "proModeDisabledHint": "이 페이지에서는 편집할 수 없습니다 — 코스 슬라이드를 열면 Pro 모드로 편집할 수 있습니다.",
+    "ownClassmates": {
+      "title": "이 강의는 자체 반 친구들이 함께합니다",
+      "description": "홈에서 고른 프리셋 반 친구들은 새 강의와 자체 반 친구가 없는 강의에 사용됩니다.",
+      "alwaysPreset": "항상 내 프리셋 반 친구 사용"
     }
   },
   "edit": {
@@ -810,7 +952,14 @@
     "mobileEmpty": "아직 판서가 없습니다",
     "mobileEmptyHint": "선생님이 추가한 풀이, 수식, 도표가 여기에 표시됩니다",
     "zoomIn": "확대",
-    "zoomOut": "축소"
+    "zoomOut": "축소",
+    "drawing": "{{name}} 판서 중",
+    "drawingAnonymous": "판서 중",
+    "zoom": "확대/축소",
+    "fit": "창에 맞추기",
+    "historyWithCount": "기록 ({{count}}개)",
+    "undo": "실행 취소",
+    "restoreSnapshot": "#{{index}} 복원"
   },
   "quiz": {
     "title": "퀴즈",
@@ -867,7 +1016,16 @@
     "startRecording": "녹음 시작",
     "raiseHand": "손들기",
     "lowerHand": "손 내리기",
-    "handRaised": "손을 들었습니다"
+    "handRaised": "손을 들었습니다",
+    "classMembers": "수업 구성원",
+    "classMoment": "수업 이벤트",
+    "stopQA": "질의응답 종료",
+    "handRaisedQueued": "손을 들었습니다 · 이 문장이 끝나면 선생님이 답변해 드립니다",
+    "handRaisedQueuedStep": "손을 들었습니다 · 이 단계가 끝나면 선생님이 답변해 드립니다",
+    "handRaisedDelivered": "질문을 보냈습니다",
+    "cancelQueuedQuestion": "취소",
+    "queuedQuestionNotSent": "손을 들고 남긴 질문이 전송되지 않았습니다",
+    "queuedQuestionRestored": "보내지 않은 질문을 복원했습니다"
   },
   "pbl": {
     "emptyProject": "PBL 프로젝트가 아직 생성되지 않았습니다. 강좌 생성을 통해 만들어주세요.",
@@ -1153,7 +1311,10 @@
     "runOutlining": "개요 작성 중…",
     "runAwaitingConfirmation": "확인 대기 중",
     "runGenerating": "생성 중 {{completed}}/{{total}}",
-    "runPaused": "일시 중지됨"
+    "runPaused": "일시 중지됨",
+    "moreActions": "더 보기",
+    "openCourse": "{{name}} 코스 열기",
+    "openFolder": "{{name}} 폴더 열기"
   },
   "upload": {
     "courseMaterialFormats": "{{formats}} 지원",
@@ -2002,7 +2163,8 @@
       "moreModels": "외 {{n}}개",
       "alsoProvides": "같은 키로 {{list}}도 제공합니다.",
       "modelsRouting": "모델 및 기본 라우팅",
-      "viewStats": "통계 보기"
+      "viewStats": "통계 보기",
+      "keyStorage": "키는 서버에 암호화되어 저장되며 다시 표시되지 않습니다. 연결하면 이 플랜의 추천 모델이 코스 단계에 적용됩니다. 단계가 현재 사용하는 모델(직접 선택한 모델이나 서버 기본값)이 바뀌는 경우 먼저 확인을 요청합니다."
     },
     "skills": {
       "nav": "스킬",
@@ -2029,7 +2191,10 @@
       "deleting": "삭제 중…",
       "deleteTitle": "스킬을 삭제할까요?",
       "deleteConfirm": "계정에서 이 스킬을 삭제합니다. 이 작업은 되돌릴 수 없습니다.",
-      "deleteFailed": "스킬을 삭제하지 못했습니다. 다시 시도하세요."
+      "deleteFailed": "스킬을 삭제하지 못했습니다. 다시 시도하세요.",
+      "publicSkills": "Local public skills",
+      "emptyPublicSkills": "No local public skills were discovered.",
+      "publicDetailNote": "This skill was discovered from a local public skill directory. It is read-only and not bundled with OpenMAIC."
     },
     "ttsBrowserNativeTimelineNotice": "브라우저 내장 TTS는 편집기 타임라인의 오디오 기능(미리듣기·다시 생성·전체 음성 생성)을 지원하지 않습니다. 관리형 TTS 공급자로 전환하면 줄별 오디오를 생성·관리할 수 있습니다.",
     "courseModels": {
@@ -2394,6 +2559,28 @@
     "webFetchSharedKeyHint": "이 키는 같은 제공업체와의 채팅에도 사용됩니다. 키를 변경하거나 삭제하면 채팅에도 영향을 줍니다.",
     "autoConfirmRecommended": "추천 답변 자동 확인",
     "autoConfirmRecommendedDesc": "에이전트가 질문하며 추천 항목을 제시할 때, 응답이 없으면 짧은 카운트다운 후 그 항목을 선택합니다. 어떤 조작이든 하면 카운트다운이 멈춥니다.",
+    "syncToDesktop": "Sync to desktop",
+    "syncToDesktopSuccess": "Model settings synced to the desktop app",
+    "syncToDesktopFailed": "Could not sync model settings to the desktop app",
+    "themeWithCurrent": "테마: {{theme}}",
+    "autoAgentCountAuto": "AI가 결정",
+    "classAtmosphere": "반 분위기",
+    "classAtmosphereDesc": "어떤 친구들을 만들지",
+    "classAtmosphereOptions": {
+      "focused": "조용하고 집중하는",
+      "conversational": "주고받는",
+      "lively": "활기찬"
+    },
+    "classroomSection": "수업",
+    "teacherMayCallOnLearner": "선생님이 나를 지목해도 돼요",
+    "teacherMayCallOnLearnerDesc": "켜면 선생님이 다른 친구들처럼 당신을 직접 지목해 질문할 수 있어요. 끄면 선생님은 반 전체에게만 질문하고 당신을 따로 지목하지 않아요.",
+    "presetAgentsInGeneratedCourses": "항상 내 프리셋 반 친구 사용",
+    "presetAgentsInGeneratedCoursesDesc": "켜면 자체 반 친구가 있는 강의에서도 홈에서 고른 반 친구들을 사용합니다. 끄면 그런 강의는 자체 반 친구들이 함께합니다.",
+    "resetSuccess": "기본 설정으로 초기화되었습니다",
+    "saveSuccess": "설정이 저장되었습니다",
+    "saveFailed": "설정 저장에 실패했습니다. 다시 시도해 주세요",
+    "qwenCloneRefText": "Enter the verbatim transcript of the reference audio",
+    "providerVeo": "Veo (Google)",
     "account": {
       "nav": "계정",
       "loading": "계정을 불러오는 중…",
@@ -2682,7 +2869,8 @@
       "retrySkills": "重试",
       "noSkillMatch": "没有匹配“{{query}}”的 Skill",
       "launchPlaceholder": "만들고 싶은 학습 경험을 설명해 보세요",
-      "launchSend": "구축 시작"
+      "launchSend": "구축 시작",
+      "publicSkillsGroup": "Local Public Skills"
     },
     "nav": {
       "search": "검색",

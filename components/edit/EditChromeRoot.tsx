@@ -140,7 +140,10 @@ export function EditChromeRoot({
   return (
     <EditShell
       scene={scene}
-      leftRail={<SlideNavRail keepHandle={!timelineEnabled} />}
+      // Keep a narrow edge visible when the shared page-list preference is collapsed.
+      // The edit dock still provides the full toggle, while the editor remains
+      // discoverable for profiles that already saved the collapsed state.
+      leftRail={<SlideNavRail keepHandle />}
       bottomRail={
         timelineEnabled ? (
           <EditDock sceneId={scene.id} sceneType={scene.type} pager={pager} />

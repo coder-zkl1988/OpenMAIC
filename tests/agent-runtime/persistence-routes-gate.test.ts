@@ -19,7 +19,8 @@ import { makeDocument, makeSlideScene } from './_stage-fixtures';
  *     runtime on OR off.
  *   - `runtime` (`isAgentRuntimeConfigured()`, the flag AND a DATABASE_URL):
  *     agent features (the session-scoped material reads, which name an agent
- *     session).
+ *     session). The filesystem-backed Skill catalog is available separately
+ *     so the desktop can discover local public skills without the runner.
  *
  * Neither may answer a 500 from a store that cannot connect: without a
  * DATABASE_URL both answer a clean 404. This suite drives the REAL
@@ -145,7 +146,6 @@ import { POST as postUnpublish } from '@/app/api/stages/[id]/unpublish/route';
 import { GET as getAgentSessions } from '@/app/api/agent/sessions/route';
 import { GET as getAgentSessionsStatus } from '@/app/api/agent/sessions/status/route';
 import { GET as getAgentSession } from '@/app/api/agent/sessions/[id]/route';
-import { GET as getAgentSkills } from '@/app/api/agent/skills/route';
 import { GET as getOwnerEvents } from '@/app/api/agent/owner-events/route';
 import { GET as getSkillExport } from '@/app/api/skills/[id]/route';
 
@@ -429,10 +429,6 @@ const AGENT_ONLY_ROUTES: { name: string; call: () => Promise<Response> }[] = [
         new NextRequest(`http://localhost/api/agent/sessions/${SESSION_ID}`),
         params(SESSION_ID),
       ),
-  },
-  {
-    name: 'GET /api/agent/skills',
-    call: () => getAgentSkills(new NextRequest('http://localhost/api/agent/skills')),
   },
   {
     name: 'GET /api/agent/owner-events',

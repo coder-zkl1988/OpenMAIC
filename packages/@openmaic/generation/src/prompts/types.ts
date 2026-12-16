@@ -24,6 +24,7 @@ export type SnippetId =
   | 'interactive-math'
   | 'interactive-observation'
   | 'interactive-display-state'
+  | 'interactive-viewport'
   | 'json-output-rules'
   | 'image-instructions'
   | 'video-instructions'

@@ -17,6 +17,8 @@ import type { ChatAreaRef, SpeechSource } from '@/components/chat/chat-area';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import type { Participant } from '@/lib/types/roundtable';
+import { MentionTextarea } from '@/components/classroom/interaction/mention-textarea';
+import type { MentionRosterMember } from '@/lib/chat/agent-mention';
 
 /** Touch presentation of Roundtable's existing state and callbacks, with no engine. */
 export function MobileRoundtable({
@@ -49,6 +51,7 @@ export function MobileRoundtable({
   referencePill,
   discussion,
   participantDescription,
+  mentionRoster = [],
   composerHost,
   dialogContainer,
 }: {
@@ -84,6 +87,7 @@ export function MobileRoundtable({
   readonly referencePill: ReactNode;
   readonly discussion: ReactNode;
   readonly participantDescription: (id: string) => string | undefined;
+  readonly mentionRoster?: readonly MentionRosterMember[];
 }) {
   const { t } = useI18n();
   const [selected, setSelected] = useState<Participant | null>(null);
@@ -134,10 +138,11 @@ export function MobileRoundtable({
         onSend();
       }}
     >
-      <textarea
+      <MentionTextarea
         hidden={voiceActive}
         rows={1}
         value={input}
+        roster={mentionRoster}
         onFocus={() => {
           onQuestionFocus?.();
           onInputActivate?.();

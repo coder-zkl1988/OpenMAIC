@@ -8,7 +8,8 @@
     "errorPrefix": "Error: ",
     "loadingClassroom": "Cargando el aula...",
     "retry": "Reintentar",
-    "close": "Cerrar"
+    "close": "Cerrar",
+    "switchLanguage": "Cambiar idioma"
   },
   "home": {
     "resumeGeneration": "Continuar generación",
@@ -242,6 +243,25 @@
     "noConversations": "Sin conversaciones",
     "startConversation": "Escribe un mensaje abajo para comenzar a chatear",
     "noMessages": "Aún no hay mensajes",
+    "actionTag": {
+      "group": "Whiteboard actions",
+      "spotlight": "Foco",
+      "laser": "Puntero láser",
+      "play_video": "Reproducir video",
+      "discussion": "Debatir",
+      "wb_open": "Pizarra · Abrir",
+      "wb_close": "Pizarra · Cerrar",
+      "wb_clear": "Pizarra · Limpiar",
+      "wb_delete": "Pizarra · Eliminar",
+      "wb_draw_text": "Pizarra · Texto",
+      "wb_draw_shape": "Pizarra · Forma",
+      "wb_draw_chart": "Pizarra · Gráfico",
+      "wb_draw_latex": "Pizarra · Fórmula",
+      "wb_draw_table": "Pizarra · Tabla",
+      "wb_draw_line": "Pizarra · Línea",
+      "wb_draw_code": "Pizarra · Código",
+      "wb_edit_code": "Pizarra · Editar código"
+    },
     "ended": "finalizó",
     "unknown": "Desconocido",
     "stopDiscussion": "Detener debate",
@@ -253,7 +273,8 @@
       "emptyAgentResponses": "Los agentes devolvieron respuestas vacías; el debate se detuvo. Inténtalo de nuevo o revisa la configuración de tu modelo.",
       "streamInterrupted": "El streaming terminó inesperadamente; el debate no se completó. Inténtalo de nuevo.",
       "teacherNoResponse": "El profesor no respondió. Inténtalo de nuevo.",
-      "teacherIncomplete": "El profesor no pudo terminar de responder. Inténtalo de nuevo."
+      "teacherIncomplete": "El profesor no pudo terminar de responder. Inténtalo de nuevo.",
+      "modelBusy": "El servicio del modelo está saturado. Vuelve a enviar tu mensaje más tarde o elige un modelo disponible en la configuración de modelos."
     },
     "elementReference": {
       "whiteboardChanged": "El elemento del pizarrón cambió o ya no está disponible. Vuelve a seleccionarlo o quita la referencia antes de enviar.",
@@ -275,7 +296,8 @@
     "interactiveMoreBelow": "Hay más abajo",
     "tabs": {
       "lecture": "Notas",
-      "chat": "Chat"
+      "chat": "Interacción",
+      "scenes": "Escenas"
     },
     "lectureNotes": {
       "empty": "Las notas aparecerán aquí después de reproducir la clase",
@@ -283,13 +305,29 @@
       "pageLabel": "Página {{n}}",
       "currentPage": "Actual",
       "jumpToLine": "Ir a esta línea",
-      "jumpUnavailable": "No se puede saltar a esta línea"
+      "jumpUnavailable": "No se puede saltar a esta línea",
+      "discussNow": "Hablarlo ahora",
+      "discussNowBusy": "Primero termina la conversación en curso",
+      "momentOutcome": {
+        "joined": "Te uniste",
+        "skipped": "Omitido",
+        "autoSkipped": "Se pasó",
+        "notShown": "No está en esta clase"
+      }
     },
     "badge": {
       "qa": "Q&A",
       "discussion": "DEB",
       "aside": "Asistente",
-      "lecture": "CLASE"
+      "lecture": "CLASE",
+      "asideClassmate": "Charla en voz baja"
+    },
+    "panelLabel": "Interacción en clase",
+    "collapsePanel": "Contraer el panel de interacción",
+    "conversationLog": "Historial de conversación",
+    "softCloseCountdown": {
+      "qa": "Las preguntas terminan en {{seconds}} s y la clase continúa",
+      "discussion": "La discusión termina en {{seconds}} s y la clase continúa"
     }
   },
   "actions": {
@@ -335,7 +373,18 @@
     "join": "Unirme",
     "skip": "Omitir",
     "pause": "Pausar",
-    "resume": "Reanudar"
+    "resume": "Reanudar",
+    "offerLabel": "{{name}} quiere iniciar un debate",
+    "autoSkipHint": "Se omitirá automáticamente en {{seconds}} segundos",
+    "countdownPaused": "Cuenta regresiva en pausa: elige cuando estés listo",
+    "question": "Pregunta",
+    "joinTeacher": "Pensar juntos",
+    "teacherOfferLabel": "{{name}} hace una pregunta",
+    "review": "Repaso",
+    "joinReview": "Repasarlo juntos",
+    "reviewOfferLabel": "Repaso del cuestionario",
+    "answerFirst": "Yo respondo",
+    "listenFirst": "Primero escuchar a la clase"
   },
   "voice": {
     "startListening": "Entrada de voz",
@@ -368,6 +417,99 @@
     "chatPanel": {
       "expand": "Mostrar panel de conversación",
       "collapse": "Ocultar panel de conversación"
+    },
+    "collapseSceneSidebar": "Contraer lista de escenas",
+    "expandSceneSidebar": "Expandir lista de escenas",
+    "sceneRail": "Escenas",
+    "sceneRailItem": "Página {{n}}: {{title}}",
+    "headerMenu": "Más: idioma, tema, configuración, modo Pro, exportar",
+    "exportMenu": "Exportar",
+    "expandInteractionPanel": "Expandir panel de interacción",
+    "pageCounter": "Página {{current}} / {{total}}",
+    "previousScene": "Escena anterior",
+    "nextScene": "Escena siguiente",
+    "play": "Reproducir",
+    "pause": "Pausar",
+    "pauseAnswer": "Pausar respuesta",
+    "resumeAnswer": "Reanudar respuesta",
+    "playbackSpeed": "Velocidad de reproducción",
+    "playbackMenu": "Más: velocidad de reproducción, volumen, reproducción automática",
+    "mute": "Silenciar",
+    "unmute": "Activar sonido",
+    "volume": "Volumen",
+    "whiteboardToggle": "Pizarrón",
+    "caption": {
+      "lecturing": "Explicando",
+      "paused": "En pausa, es tu turno de hablar",
+      "answering": "Respondiendo",
+      "discussing": "Debatiendo",
+      "resumeIn": "La clase continúa en {{seconds}} s",
+      "answeringYou": "Respondiendo tu pregunta",
+      "drawing": "Escribiendo en el pizarrón"
+    },
+    "pip": {
+      "badge": "Diapositivas · página {{n}}",
+      "return": "Volver a las diapositivas",
+      "returnLabel": "Volver a las diapositivas (página {{n}})"
+    },
+    "composer": {
+      "raiseHand": "Levantar la mano",
+      "raiseHandHint": "Levanta la mano: el profesor te dará la palabra al terminar esta frase",
+      "raiseHandHintAssistant": "Levanta la mano: el asistente responde en el panel de Interacción mientras el profesor sigue explicando",
+      "raiseHandInLiveSession": "Durante las preguntas puedes hablar directamente",
+      "lowerHand": "Bajar",
+      "lowerHandHint": "Bajar la mano y retirar la pregunta",
+      "cuePlaceholder": "Di o escribe tu pregunta",
+      "answerPlaceholder": "Di o escribe tu respuesta",
+      "cueStatus": "Es tu turno · clase en pausa",
+      "cueAsked": "{{name}} espera tu respuesta",
+      "cueHandBack": "Te toca · di lo que pienses",
+      "send": "Enviar",
+      "cancelRecording": "Cancelar grabación",
+      "handRaised": "Mano levantada · te toca al terminar esta frase",
+      "handRaisedStep": "Mano levantada · te toca al terminar este paso",
+      "handRaisedAssistant": "Mano levantada · el asistente te responde en el panel de Interacción",
+      "raisedPlaceholder": "Puedes escribir tu pregunta antes...",
+      "followUpPlaceholder": "Haz una pregunta de seguimiento...",
+      "referencePlaceholder": "{{type}}: ¿qué quieres preguntar sobre esto?",
+      "mentionMenu": "A quién preguntar",
+      "mentionPlaceholder": "Escribe tu pregunta o usa @ para preguntarle a alguien",
+      "handLowered": "Mano bajada"
+    },
+    "handRaise": {
+      "raised": "Levantaste la mano",
+      "aheadOfDiscussion": "Levantaste la mano; el debate de {{name}} va después de ti",
+      "calledBy": "{{name}} te da la palabra",
+      "pendingQuestion": "En cola · se responde al terminar esta frase",
+      "pendingQuestionStep": "En cola · se responde al terminar este paso",
+      "assistantPrompt": "Dime tu pregunta y te ayudo.",
+      "assistantAnswering": "El asistente está respondiendo…",
+      "agentAnswering": "{{name}} está respondiendo…",
+      "askedBy": "{{name}} te pregunta: {{prompt}}",
+      "handBack": "{{name}} te cede la palabra",
+      "cueReplies": {
+        "think": "Déjame pensar…",
+        "unsure": "No estoy seguro",
+        "hint": "Dame una pista"
+      }
+    },
+    "participants": {
+      "label": "Participantes",
+      "online": "{{count}} en línea",
+      "speaking": "Hablando",
+      "answering": "Respondiendo",
+      "wantsToSpeak": "Quiere hablar",
+      "handRaised": "Mano levantada",
+      "more": "{{count}} participantes más",
+      "cardLabel": "{{name}}, {{status}}",
+      "askThem": "Preguntar a {{name}}"
+    },
+    "courseComplete": "Curso completado",
+    "proModeDisabledHint": "La edición no está disponible en esta página — abre una diapositiva del curso para editar con el modo Pro.",
+    "ownClassmates": {
+      "title": "Este curso trae sus propios compañeros",
+      "description": "Tus compañeros predefinidos se guardan para cursos nuevos y para cursos sin compañeros propios.",
+      "alwaysPreset": "Usar siempre mis compañeros predefinidos"
     }
   },
   "edit": {
@@ -810,7 +952,14 @@
     "mobileEmpty": "Aún no hay notas en el pizarrón",
     "mobileEmptyHint": "Las deducciones, fórmulas y diagramas que agregue el docente aparecerán aquí",
     "zoomIn": "Acercar",
-    "zoomOut": "Alejar"
+    "zoomOut": "Alejar",
+    "drawing": "{{name}} está escribiendo en la pizarra",
+    "drawingAnonymous": "Escribiendo en la pizarra",
+    "zoom": "Zoom",
+    "fit": "Ajustar a la ventana",
+    "historyWithCount": "Historial ({{count}})",
+    "undo": "Deshacer",
+    "restoreSnapshot": "Restaurar #{{index}}"
   },
   "quiz": {
     "title": "Cuestionario",
@@ -867,7 +1016,16 @@
     "startRecording": "Iniciar grabación",
     "raiseHand": "Levantar la mano",
     "lowerHand": "Bajar la mano",
-    "handRaised": "Mano levantada"
+    "handRaised": "Mano levantada",
+    "classMembers": "Compañeros de clase",
+    "classMoment": "Momento de clase",
+    "stopQA": "Terminar preguntas",
+    "handRaisedQueued": "Mano levantada: el docente te responderá al terminar esta frase",
+    "handRaisedQueuedStep": "Mano levantada: el docente te responderá al terminar este paso",
+    "handRaisedDelivered": "Tu pregunta se envió",
+    "cancelQueuedQuestion": "Cancelar",
+    "queuedQuestionNotSent": "Tu pregunta con la mano levantada no se envió",
+    "queuedQuestionRestored": "Se restauró tu pregunta sin enviar"
   },
   "pbl": {
     "emptyProject": "El proyecto de ABP aún no se ha generado. Créalo desde la generación de cursos.",
@@ -1153,7 +1311,10 @@
     "runOutlining": "Creando el esquema…",
     "runAwaitingConfirmation": "Esperando confirmación",
     "runGenerating": "Generando {{completed}}/{{total}}",
-    "runPaused": "En pausa"
+    "runPaused": "En pausa",
+    "moreActions": "Más acciones",
+    "openCourse": "Abrir curso {{name}}",
+    "openFolder": "Abrir carpeta {{name}}"
   },
   "upload": {
     "courseMaterialFormats": "Admite {{formats}}",
@@ -2002,7 +2163,8 @@
       "moreModels": "+{{n}} más",
       "alsoProvides": "La misma clave también ofrece {{list}}.",
       "modelsRouting": "Modelos y enrutamiento predeterminado",
-      "viewStats": "Ver estadísticas"
+      "viewStats": "Ver estadísticas",
+      "keyStorage": "La clave se guarda cifrada en el servidor y no se vuelve a mostrar. Al conectar, se aplican a las etapas del curso los modelos recomendados de este plan; si eso reemplaza lo que una etapa usa ahora (un modelo que elegiste o el predeterminado del servidor), se te pregunta antes."
     },
     "skills": {
       "nav": "Skills",
@@ -2029,7 +2191,10 @@
       "deleting": "Eliminando…",
       "deleteTitle": "¿Eliminar skill?",
       "deleteConfirm": "Esto elimina el skill de tu cuenta. Esta acción no se puede deshacer.",
-      "deleteFailed": "No se pudo eliminar el skill. Inténtalo de nuevo."
+      "deleteFailed": "No se pudo eliminar el skill. Inténtalo de nuevo.",
+      "publicSkills": "Local public skills",
+      "emptyPublicSkills": "No local public skills were discovered.",
+      "publicDetailNote": "This skill was discovered from a local public skill directory. It is read-only and not bundled with OpenMAIC."
     },
     "ttsBrowserNativeTimelineNotice": "El TTS nativo del navegador no admite las funciones de audio de la línea de tiempo del editor (vista previa, regenerar y voz en off masiva). Cambia a un proveedor de TTS administrado para generar y administrar el audio por línea.",
     "courseModels": {
@@ -2394,6 +2559,28 @@
     "webFetchSharedKeyHint": "Esta clave también se usa para chatear con este proveedor. Cambiarla o eliminarla afecta al chat.",
     "autoConfirmRecommended": "Confirmar automáticamente las respuestas recomendadas",
     "autoConfirmRecommendedDesc": "Cuando el agente hace una pregunta con una opción recomendada, la elige tras una breve cuenta regresiva si no respondes. Cualquier interacción la detiene.",
+    "syncToDesktop": "Sync to desktop",
+    "syncToDesktopSuccess": "Model settings synced to the desktop app",
+    "syncToDesktopFailed": "Could not sync model settings to the desktop app",
+    "themeWithCurrent": "Tema: {{theme}}",
+    "autoAgentCountAuto": "Que decida la IA",
+    "classAtmosphere": "Ambiente de la clase",
+    "classAtmosphereDesc": "Qué tipo de compañeros se generan",
+    "classAtmosphereOptions": {
+      "focused": "Tranquila y concentrada",
+      "conversational": "Con ida y vuelta",
+      "lively": "Animada"
+    },
+    "classroomSection": "Clase",
+    "teacherMayCallOnLearner": "Permitir que el profesor me pregunte",
+    "teacherMayCallOnLearnerDesc": "Si está activado, el profesor puede hacerte una pregunta por tu nombre, como a tus compañeros. Si está desactivado, solo pregunta a toda la clase y nunca te señala a ti.",
+    "presetAgentsInGeneratedCourses": "Usar siempre mis compañeros predefinidos",
+    "presetAgentsInGeneratedCoursesDesc": "Si está activado, los cursos generados con sus propios compañeros también usan los compañeros que elegiste en la página de inicio. Si está desactivado, esos cursos se imparten con sus propios compañeros.",
+    "resetSuccess": "Se restableció la configuración predeterminada",
+    "saveSuccess": "Configuración guardada",
+    "saveFailed": "No se pudo guardar la configuración, inténtalo de nuevo",
+    "qwenCloneRefText": "Enter the verbatim transcript of the reference audio",
+    "providerVeo": "Veo (Google)",
     "account": {
       "nav": "Cuenta",
       "loading": "Cargando cuenta…",
@@ -2682,7 +2869,8 @@
       "retrySkills": "重试",
       "noSkillMatch": "没有匹配“{{query}}”的 Skill",
       "launchPlaceholder": "Describe la experiencia de aprendizaje que quieres crear",
-      "launchSend": "Iniciar construcción"
+      "launchSend": "Iniciar construcción",
+      "publicSkillsGroup": "Local Public Skills"
     },
     "nav": {
       "search": "Buscar",

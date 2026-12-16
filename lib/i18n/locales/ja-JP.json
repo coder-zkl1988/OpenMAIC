@@ -8,7 +8,8 @@
     "errorPrefix": "エラー：",
     "loadingClassroom": "教室を読み込み中...",
     "retry": "再試行",
-    "close": "閉じる"
+    "close": "閉じる",
+    "switchLanguage": "言語を切り替え"
   },
   "home": {
     "resumeGeneration": "生成を続ける",
@@ -242,6 +243,25 @@
     "noConversations": "会話はありません",
     "startConversation": "下にメッセージを入力して会話を始めましょう",
     "noMessages": "メッセージはまだありません",
+    "actionTag": {
+      "group": "Whiteboard actions",
+      "spotlight": "スポットライト",
+      "laser": "レーザー",
+      "play_video": "動画を再生",
+      "discussion": "ディスカッション",
+      "wb_open": "板書 · 開く",
+      "wb_close": "板書 · 閉じる",
+      "wb_clear": "板書 · クリア",
+      "wb_delete": "板書 · 削除",
+      "wb_draw_text": "板書 · テキスト",
+      "wb_draw_shape": "板書 · 図形",
+      "wb_draw_chart": "板書 · グラフ",
+      "wb_draw_latex": "板書 · 数式",
+      "wb_draw_table": "板書 · 表",
+      "wb_draw_line": "板書 · 線",
+      "wb_draw_code": "板書 · コード",
+      "wb_edit_code": "板書 · コード編集"
+    },
     "ended": "終了",
     "unknown": "不明",
     "stopDiscussion": "ディスカッションを終了",
@@ -253,7 +273,8 @@
       "emptyAgentResponses": "エージェントが空の応答を返したため、ディスカッションを停止しました。再試行するかモデル設定をご確認ください。",
       "streamInterrupted": "ストリームが予期せず終了し、ディスカッションが完了しませんでした。再度お試しください。",
       "teacherNoResponse": "先生から応答がありませんでした。もう一度お試しください。",
-      "teacherIncomplete": "先生の応答が完了しませんでした。もう一度お試しください。"
+      "teacherIncomplete": "先生の応答が完了しませんでした。もう一度お試しください。",
+      "modelBusy": "モデルサービスが現在混雑しています。時間を置いてメッセージを再送信するか、モデル設定で利用可能なモデルを選択してください。"
     },
     "elementReference": {
       "whiteboardChanged": "参照したホワイトボードの要素が変更されたか、利用できません。再選択するか、参照を削除してから送信してください。",
@@ -275,7 +296,8 @@
     "interactiveMoreBelow": "下に続きがあります",
     "tabs": {
       "lecture": "ノート",
-      "chat": "チャット"
+      "chat": "交流",
+      "scenes": "シーン"
     },
     "lectureNotes": {
       "empty": "講義の再生後にノートがここに表示されます",
@@ -283,13 +305,29 @@
       "pageLabel": "ページ {{n}}",
       "currentPage": "現在",
       "jumpToLine": "Jump to this line",
-      "jumpUnavailable": "Jump unavailable for this line"
+      "jumpUnavailable": "Jump unavailable for this line",
+      "discussNow": "今話してみる",
+      "discussNowBusy": "いまの会話を終えてから話せます",
+      "momentOutcome": {
+        "joined": "参加した",
+        "skipped": "スキップした",
+        "autoSkipped": "見逃した",
+        "notShown": "このクラスにいない"
+      }
     },
     "badge": {
       "qa": "Q&A",
       "discussion": "議論",
       "aside": "アシスタント",
-      "lecture": "講義"
+      "lecture": "講義",
+      "asideClassmate": "ひそひそ話"
+    },
+    "panelLabel": "授業の交流",
+    "collapsePanel": "交流パネルを閉じる",
+    "conversationLog": "会話の記録",
+    "softCloseCountdown": {
+      "qa": "{{seconds}} 秒後にQ&Aを終了し、講義に戻ります",
+      "discussion": "{{seconds}} 秒後にディスカッションを終了し、講義に戻ります"
     }
   },
   "actions": {
@@ -335,7 +373,18 @@
     "join": "参加する",
     "skip": "スキップ",
     "pause": "一時停止",
-    "resume": "再開"
+    "resume": "再開",
+    "offerLabel": "{{name}} がディスカッションを始めようとしています",
+    "autoSkipHint": "{{seconds}} 秒後に自動的にスキップします",
+    "countdownPaused": "カウントダウンは止まっています。準備ができたら選んでください",
+    "question": "質問",
+    "joinTeacher": "一緒に考える",
+    "teacherOfferLabel": "{{name}}が質問しています",
+    "review": "振り返り",
+    "joinReview": "一緒に振り返る",
+    "reviewOfferLabel": "小テストの振り返り",
+    "answerFirst": "答えてみる",
+    "listenFirst": "まずみんなの意見を聞く"
   },
   "voice": {
     "startListening": "音声入力",
@@ -368,6 +417,99 @@
     "chatPanel": {
       "expand": "会話パネルを表示",
       "collapse": "会話パネルを隠す"
+    },
+    "collapseSceneSidebar": "シーン一覧を折りたたむ",
+    "expandSceneSidebar": "シーン一覧を展開",
+    "sceneRail": "シーン",
+    "sceneRailItem": "{{n}} ページ：{{title}}",
+    "headerMenu": "その他：言語、テーマ、設定、プロモード、エクスポート",
+    "exportMenu": "エクスポート",
+    "expandInteractionPanel": "インタラクションパネルを展開",
+    "pageCounter": "{{current}} / {{total}} ページ",
+    "previousScene": "前のシーン",
+    "nextScene": "次のシーン",
+    "play": "再生",
+    "pause": "一時停止",
+    "pauseAnswer": "回答を一時停止",
+    "resumeAnswer": "回答を再開",
+    "playbackSpeed": "再生速度",
+    "playbackMenu": "その他：再生速度、音量、自動再生",
+    "mute": "ミュート",
+    "unmute": "ミュート解除",
+    "volume": "音量",
+    "whiteboardToggle": "ホワイトボード",
+    "caption": {
+      "lecturing": "説明中",
+      "paused": "一時停止中・あなたの番です",
+      "answering": "回答中",
+      "discussing": "ディスカッション中",
+      "resumeIn": "{{seconds}} 秒後に授業を再開",
+      "answeringYou": "あなたの質問に回答しています",
+      "drawing": "板書しながら説明中"
+    },
+    "pip": {
+      "badge": "スライド · {{n}} ページ",
+      "return": "スライドに戻る",
+      "returnLabel": "スライドに戻る（{{n}} ページ）"
+    },
+    "composer": {
+      "raiseHand": "挙手",
+      "raiseHandHint": "挙手：先生がこの文を話し終えたらあなたを指名します",
+      "raiseHandHintAssistant": "挙手：アシスタントが交流パネルで回答し、先生は講義を続けます",
+      "raiseHandInLiveSession": "Q&A 中はそのまま発言できます",
+      "lowerHand": "手を下ろす",
+      "lowerHandHint": "手を下ろして質問を取り消す",
+      "cuePlaceholder": "質問を話すか入力してください",
+      "answerPlaceholder": "話すか入力して答えましょう",
+      "cueStatus": "あなたの番です · 授業は一時停止中",
+      "cueAsked": "{{name}}があなたの答えを待っています",
+      "cueHandBack": "あなたの番です · 思ったことを自由にどうぞ",
+      "send": "送信",
+      "cancelRecording": "録音をキャンセル",
+      "handRaised": "挙手中 · この文が終わったら指名されます",
+      "handRaisedStep": "挙手中 · このステップが終わったら指名されます",
+      "handRaisedAssistant": "挙手中 · アシスタントが交流パネルで回答します",
+      "raisedPlaceholder": "先に質問を書いておけます...",
+      "followUpPlaceholder": "続けて質問する...",
+      "referencePlaceholder": "この{{type}}について、何を聞きたいですか？",
+      "mentionMenu": "誰に聞く？",
+      "mentionPlaceholder": "質問を入力、または @ で相手を指名",
+      "handLowered": "手を下ろしました"
+    },
+    "handRaise": {
+      "raised": "手を挙げました",
+      "aheadOfDiscussion": "手を挙げました。{{name}} のディスカッションはあなたの後です",
+      "calledBy": "{{name}} があなたを指名しました",
+      "pendingQuestion": "待機中 · この文が終わったら回答します",
+      "pendingQuestionStep": "待機中 · このステップが終わったら回答します",
+      "assistantPrompt": "質問をどうぞ。お手伝いします",
+      "assistantAnswering": "アシスタントが回答中…",
+      "agentAnswering": "{{name}}が答えています…",
+      "askedBy": "{{name}}からの質問：{{prompt}}",
+      "handBack": "{{name}}があなたに話を振りました",
+      "cueReplies": {
+        "think": "ちょっと考えさせて…",
+        "unsure": "よくわかりません",
+        "hint": "ヒントをください"
+      }
+    },
+    "participants": {
+      "label": "参加者",
+      "online": "{{count}} 人がオンライン",
+      "speaking": "説明中",
+      "answering": "回答中",
+      "wantsToSpeak": "発言したい",
+      "handRaised": "挙手中",
+      "more": "ほか {{count}} 人の参加者",
+      "cardLabel": "{{name}}、{{status}}",
+      "askThem": "{{name}}に聞く"
+    },
+    "courseComplete": "コース完了",
+    "proModeDisabledHint": "このページでは編集できません。コースのスライドを開くと Pro モードで編集できます。",
+    "ownClassmates": {
+      "title": "このコースには専用のクラスメイトがいます",
+      "description": "ホームで選んだプリセットのクラスメイトは、新しいコースや専用のクラスメイトがいないコースで使われます。",
+      "alwaysPreset": "常にプリセットのクラスメイトを使う"
     }
   },
   "edit": {
@@ -810,7 +952,14 @@
     "mobileEmpty": "まだ板書はありません",
     "mobileEmptyHint": "先生が追加した導出・数式・図がここに表示されます",
     "zoomIn": "拡大",
-    "zoomOut": "縮小"
+    "zoomOut": "縮小",
+    "drawing": "{{name}} が板書中",
+    "drawingAnonymous": "板書中",
+    "zoom": "ズーム",
+    "fit": "ウィンドウに合わせる",
+    "historyWithCount": "履歴（{{count}} 件）",
+    "undo": "元に戻す",
+    "restoreSnapshot": "#{{index}} を復元"
   },
   "quiz": {
     "title": "クイズ",
@@ -867,7 +1016,16 @@
     "startRecording": "録音を開始",
     "raiseHand": "挙手",
     "lowerHand": "手を下ろす",
-    "handRaised": "挙手中"
+    "handRaised": "挙手中",
+    "classMembers": "クラスメンバー",
+    "classMoment": "授業イベント",
+    "stopQA": "質疑応答を終了",
+    "handRaisedQueued": "挙手しました · この一文が終わったら先生が答えます",
+    "handRaisedQueuedStep": "挙手しました · この手順が終わったら先生が答えます",
+    "handRaisedDelivered": "質問を送信しました",
+    "cancelQueuedQuestion": "取り消す",
+    "queuedQuestionNotSent": "挙手した質問は送信されませんでした",
+    "queuedQuestionRestored": "未送信の質問を復元しました"
   },
   "pbl": {
     "emptyProject": "PBLプロジェクトがまだ生成されていません。コース生成から作成してください。",
@@ -1153,7 +1311,10 @@
     "runOutlining": "アウトライン作成中…",
     "runAwaitingConfirmation": "確認待ち",
     "runGenerating": "生成中 {{completed}}/{{total}}",
-    "runPaused": "一時停止中"
+    "runPaused": "一時停止中",
+    "moreActions": "その他の操作",
+    "openCourse": "コース「{{name}}」を開く",
+    "openFolder": "フォルダ「{{name}}」を開く"
   },
   "upload": {
     "courseMaterialFormats": "対応形式：{{formats}}",
@@ -2002,7 +2163,8 @@
       "moreModels": "ほか {{n}} 件",
       "alsoProvides": "同じキーで{{list}}も利用できます。",
       "modelsRouting": "モデルと既定のルーティング",
-      "viewStats": "統計を見る"
+      "viewStats": "統計を見る",
+      "keyStorage": "キーはサーバーに暗号化して保存され、再表示されません。接続すると、このプランの推奨モデルがコース工程に適用されます。工程が現在使っているモデル（選択したモデルやサーバー既定）を置き換える場合は、事前に確認します。"
     },
     "skills": {
       "nav": "スキル",
@@ -2029,7 +2191,10 @@
       "deleting": "削除中…",
       "deleteTitle": "スキルを削除しますか？",
       "deleteConfirm": "このスキルをアカウントから削除します。この操作は元に戻せません。",
-      "deleteFailed": "スキルを削除できませんでした。もう一度お試しください。"
+      "deleteFailed": "スキルを削除できませんでした。もう一度お試しください。",
+      "publicSkills": "Local public skills",
+      "emptyPublicSkills": "No local public skills were discovered.",
+      "publicDetailNote": "This skill was discovered from a local public skill directory. It is read-only and not bundled with OpenMAIC."
     },
     "ttsBrowserNativeTimelineNotice": "ブラウザ内蔵 TTS はエディターのタイムライン音声機能（試聴・再生成・一括音声生成）に対応していません。マネージド TTS プロバイダーに切り替えると、行ごとの音声を生成・管理できます。",
     "courseModels": {
@@ -2394,6 +2559,28 @@
     "webFetchSharedKeyHint": "このキーは同じプロバイダーとのチャットにも使用されます。変更や削除はチャットにも影響します。",
     "autoConfirmRecommended": "おすすめの回答を自動で確定",
     "autoConfirmRecommendedDesc": "エージェントが質問でおすすめの選択肢を示したとき、操作がなければ短いカウントダウンの後にそれを選びます。何か操作するとカウントダウンは止まります。",
+    "syncToDesktop": "Sync to desktop",
+    "syncToDesktopSuccess": "Model settings synced to the desktop app",
+    "syncToDesktopFailed": "Could not sync model settings to the desktop app",
+    "themeWithCurrent": "テーマ：{{theme}}",
+    "autoAgentCountAuto": "AIにおまかせ",
+    "classAtmosphere": "クラスの雰囲気",
+    "classAtmosphereDesc": "どんなクラスメイトを生成するか",
+    "classAtmosphereOptions": {
+      "focused": "静かで集中",
+      "conversational": "活発なやりとり",
+      "lively": "にぎやか"
+    },
+    "classroomSection": "授業",
+    "teacherMayCallOnLearner": "先生に指名されてもよい",
+    "teacherMayCallOnLearnerDesc": "オンにすると、先生がクラスメイトと同じようにあなたを名指しで質問することがあります。オフのときは、先生はクラス全体に問いかけ、あなただけを指名することはありません。",
+    "presetAgentsInGeneratedCourses": "常にプリセットのクラスメイトを使う",
+    "presetAgentsInGeneratedCoursesDesc": "オンにすると、専用のクラスメイトがいるコースでも、ホームで選んだクラスメイトを使います。オフの場合、そのコースは専用のクラスメイトが担当します。",
+    "resetSuccess": "デフォルト設定に正常にリセットされました",
+    "saveSuccess": "設定を保存しました",
+    "saveFailed": "設定の保存に失敗しました。もう一度お試しください",
+    "qwenCloneRefText": "Enter the verbatim transcript of the reference audio",
+    "providerVeo": "Veo（Google）",
     "account": {
       "nav": "アカウント",
       "loading": "アカウントを読み込み中…",
@@ -2682,7 +2869,8 @@
       "retrySkills": "重试",
       "noSkillMatch": "没有匹配“{{query}}”的 Skill",
       "launchPlaceholder": "作りたい学習体験を描いてください",
-      "launchSend": "構築を開始"
+      "launchSend": "構築を開始",
+      "publicSkillsGroup": "Local Public Skills"
     },
     "nav": {
       "search": "検索",

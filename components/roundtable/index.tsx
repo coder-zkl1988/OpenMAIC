@@ -9,6 +9,7 @@ import {
   useRef,
   useCallback,
   useEffect,
+  useMemo,
   type CSSProperties,
   type ReactNode,
 } from 'react';
@@ -45,13 +46,14 @@ import { useASRAvailable } from '@/lib/hooks/use-asr-available';
 import { ProactiveCard } from '@/components/chat/proactive-card';
 import { PresentationSpeechOverlay } from '@/components/roundtable/presentation-speech-overlay';
 import {
-  SpeechTextInput,
   SpeechVoicePanel,
   QuickReplyOptions,
   SuggestedReplies,
   VoiceWaveformBars,
 } from '@/components/roundtable/speech-input';
 import { AvatarDisplay } from '@/components/ui/avatar-display';
+import { addMention } from '@/lib/chat/agent-mention';
+import { MentionTextarea } from '@/components/classroom/interaction/mention-textarea';
 import { HoverCard, HoverCardTrigger, HoverCardContent } from '@/components/ui/hover-card';
 import { useAgentRegistry } from '@/lib/orchestration/registry/store';
 import { DEFAULT_TEACHER_AVATAR, DEFAULT_USER_AVATAR } from '@/components/roundtable/constants';
@@ -59,7 +61,11 @@ import type { DiscussionAction } from '@/lib/types/action';
 import type { EngineMode, PlaybackView } from '@/lib/playback';
 import type { Participant } from '@/lib/types/roundtable';
 
+import type { DiscussionMomentKind, LearnerStance } from '@/lib/types/chat';
+
 export interface DiscussionRequest {
+  momentKind?: DiscussionMomentKind;
+  learnerStance?: LearnerStance;
   topic: string;
   prompt?: string;
   agentId?: string; // Agent ID to initiate discussion (default: 'default-1')
@@ -103,6 +109,7 @@ interface RoundtableProps {
   readonly canSendMessage?: () => boolean;
   readonly onMessageSend?: (message: string, attribution?: ChatInputAttribution) => void;
   readonly transcriptionFields?: Readonly<Record<string, string>>;
+  readonly mobileMentionRef?: React.RefObject<((name: string) => void) | null>;
   readonly handState?: 'raised' | 'called' | null;
   readonly onRaiseHand?: () => void;
   readonly onLowerHand?: () => void;
@@ -194,6 +201,7 @@ export function Roundtable({
   softCloseDeadline,
   isTopicPending,
   onMessageSend,
+  mobileMentionRef,
   handState,
   onRaiseHand,
   onLowerHand,
@@ -291,6 +299,15 @@ export function Roundtable({
   const teacherParticipant = initialParticipants.find((p) => p.role === 'teacher');
   const studentParticipants = initialParticipants.filter(
     (p) => p.role !== 'teacher' && p.role !== 'user',
+  );
+  const mentionRoster = useMemo(
+    () =>
+      initialParticipants.map((participant) => ({
+        id: participant.id,
+        names: [participant.name],
+        role: participant.role,
+      })),
+    [initialParticipants],
   );
 
   // Stable ref object for the current discussion agent's avatar
@@ -475,6 +492,17 @@ export function Roundtable({
         setIsVoiceOpen(false);
       },
     });
+
+  useEffect(() => {
+    if (!mobile || !mobileMentionRef) return;
+    mobileMentionRef.current = (name) => {
+      setInputValue((value) => addMention(value, name));
+      requestAnimationFrame(() => mobileComposerHost?.querySelector('textarea')?.focus());
+    };
+    return () => {
+      mobileMentionRef.current = null;
+    };
+  }, [mobile, mobileMentionRef, mobileComposerHost]);
 
   const handleSendMessage = () => {
     if (!inputValue.trim() || isSendCooldown || canSendMessage?.() === false) return;
@@ -886,7 +914,7 @@ export function Roundtable({
               'z-[45] pointer-events-auto',
               overStage
                 ? 'absolute inset-x-0 bottom-0 h-screen'
-                : 'fixed top-0 left-0 right-0 bottom-14',
+                : 'fixed top-[var(--desktop-titlebar-height)] left-0 right-0 bottom-14',
             )}
             onClick={() => {
               setIsInputOpen(false);
@@ -969,16 +997,49 @@ export function Roundtable({
                 exit={{ opacity: 0, scale: 0.95, y: 15, filter: 'blur(4px)' }}
                 className="w-[min(480px,calc(100cqw-3rem))] pointer-events-auto"
               >
-                <SpeechTextInput
-                  value={inputValue}
-                  onChange={setInputValue}
-                  onSend={handleSendMessage}
-                  sending={isSendCooldown}
-                  placeholder={t('roundtable.inputPlaceholder')}
-                  panelClassName={overStagePanelClass}
-                  onBeforeInput={() => onUserInputActivity?.('text_input')}
-                  onCompositionStart={() => onUserInputActivity?.('composition_start')}
-                />
+                <div
+                  className={cn(
+                    'flex items-center gap-3 backdrop-blur-xl rounded-full px-4 py-2 shadow-[0_8px_32px_rgba(0,0,0,0.08)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.4)] border border-gray-200/60 dark:border-white/10',
+                    overStagePanelClass,
+                  )}
+                >
+                  <div className="flex-1 min-w-0 flex items-center">
+                    <MentionTextarea
+                      value={inputValue}
+                      roster={mentionRoster}
+                      onChange={(e) => setInputValue(e.target.value)}
+                      onBeforeInput={() => onUserInputActivity?.('text_input')}
+                      onCompositionStart={() => onUserInputActivity?.('composition_start')}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                          e.preventDefault();
+                          handleSendMessage();
+                        }
+                      }}
+                      placeholder={t('roundtable.inputPlaceholder')}
+                      autoFocus
+                      rows={1}
+                      className="w-full resize-none bg-transparent border-none focus:ring-0 focus:outline-none outline-none shadow-none ring-0 text-gray-900 dark:text-white text-sm placeholder:text-gray-400 dark:placeholder:text-gray-400 py-0 leading-[40px] max-h-[80px]"
+                      style={{ fieldSizing: 'content' } as Record<string, string>}
+                    />
+                  </div>
+                  <button
+                    onClick={handleSendMessage}
+                    disabled={isSendCooldown}
+                    className={cn(
+                      'w-10 h-10 rounded-full flex items-center justify-center transition-all shrink-0',
+                      isSendCooldown
+                        ? 'bg-gray-500/50 cursor-not-allowed'
+                        : 'bg-purple-600 hover:bg-purple-700 shadow-[0_4px_16px_rgba(147,51,234,0.3)]',
+                    )}
+                  >
+                    {isSendCooldown ? (
+                      <Loader2 className="w-4 h-4 text-white animate-spin" />
+                    ) : (
+                      <Send className="w-4 h-4 text-white" />
+                    )}
+                  </button>
+                </div>
               </motion.div>
             )}
           </AnimatePresence>
@@ -1354,6 +1415,7 @@ export function Roundtable({
         }
         referencePill={referencePill}
         participantDescription={(id) => getAgentConfig(id)?.persona}
+        mentionRoster={mentionRoster}
         discussion={
           discussionRequest ? (
             <div className="flex gap-2 p-2 text-sm">
@@ -1536,6 +1598,20 @@ export function Roundtable({
 
           {/* Center: Interaction stage */}
           <div className="flex-1 relative mx-3 mb-2">
+            <AnimatePresence>
+              {discussionRequest && (
+                <motion.div
+                  data-testid="classroom-event-indicator"
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  className="absolute left-1/2 top-1 z-30 max-w-[80%] -translate-x-1/2 truncate rounded-full border border-amber-200/80 bg-amber-50/90 px-3 py-1 text-[10px] font-medium text-amber-700 shadow-sm backdrop-blur dark:border-amber-700/60 dark:bg-amber-950/80 dark:text-amber-200"
+                  title={discussionRequest.topic}
+                >
+                  {t('roundtable.classMoment')} · {discussionRequest.topic}
+                </motion.div>
+              )}
+            </AnimatePresence>
             {/* End flash banner (Issue 3) */}
             <AnimatePresence>
               {endFlashVisible && (
@@ -1597,9 +1673,10 @@ export function Roundtable({
                       className="relative w-fit max-w-[85%] sm:max-w-[65%] min-w-[200px] sm:min-w-[300px] bg-white/90 dark:bg-gray-800/90 backdrop-blur-md p-2 pr-2 rounded-2xl rounded-br-none shadow-2xl border border-purple-200 dark:border-purple-700 flex items-end gap-2 ring-1 ring-purple-100/50 dark:ring-purple-800/50"
                     >
                       <div className="pl-4 flex-1 py-1 min-w-0">
-                        <textarea
+                        <MentionTextarea
                           ref={nonPresentationInputRef}
                           value={inputValue}
+                          roster={mentionRoster}
                           onChange={(e) => setInputValue(e.target.value)}
                           onBeforeInput={() => onUserInputActivity?.('text_input')}
                           onCompositionStart={() => onUserInputActivity?.('composition_start')}
@@ -2148,6 +2225,12 @@ export function Roundtable({
               isPresenting && !controlsVisible && 'opacity-0 pointer-events-none',
             )}
           >
+            <div
+              data-testid="classroom-members-strip"
+              className="px-2 pb-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-gray-400 dark:text-gray-500"
+            >
+              {t('roundtable.classMembers')}
+            </div>
             {/* Companion agent avatars — horizontal row, scrollable on overflow, arrows on hover */}
             <div className="flex-none relative group/scroll">
               {/* Left arrow */}

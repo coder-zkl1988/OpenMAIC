@@ -9,7 +9,6 @@ import {
   Globe,
   AlertCircle,
   RefreshCw,
-  Trophy,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { SlideThumbnail } from '@/components/slide-renderer/SlideThumbnail';
@@ -68,7 +67,7 @@ export function SceneSidebar({
   };
 
   return (
-    <PageRail collapsed={collapsed} onCollapseChange={onCollapseChange}>
+    <PageRail collapsed={collapsed} onCollapseChange={onCollapseChange} keepHandle>
       {/* Scenes List */}
       <div
         data-testid="scene-list"

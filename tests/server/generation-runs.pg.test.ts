@@ -33,6 +33,7 @@ vi.mock('@/lib/server/generation/run/document', async (importOriginal) => {
   };
 });
 
+import { BUILT_IN_AGENTS } from '@/lib/orchestration/registry/built-in';
 import { validateAppScene, validateAppStage } from '@/lib/document-store/validators';
 import { createOwnerBoundDocumentStore } from '@/lib/persistence/owner-bound-document-store';
 import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
@@ -456,7 +457,7 @@ describe.skipIf(!contractUrl)('generation runs on PostgreSQL', () => {
     // Agents: generated from the course title and outlines, the slot's voices advertised.
     expect(calls.agentProfiles).toHaveLength(1);
     expect(calls.agentProfiles[0]).toMatchObject({
-      stageInfo: { name: 'Plants', description: '' },
+      stageInfo: { name: 'Plants', description: 'Teach photosynthesis' },
       sceneOutlines: OUTLINES.map((o) => ({ title: o.title, description: o.description })),
       languageDirective: 'Use English.',
     });
@@ -1530,7 +1531,10 @@ describe.skipIf(!contractUrl)('generation runs on PostgreSQL', () => {
     // built-in teacher, as in the browser), voiced from its persona.
     expect(voxcpm.calls.narrateClip[0]).toMatchObject({
       voice: 'voxcpm:auto',
-      providerOptions: { voiceMode: 'auto', voicePrompt: expect.stringContaining('lead teacher') },
+      providerOptions: {
+        voiceMode: 'auto',
+        voicePrompt: expect.stringContaining(BUILT_IN_AGENTS['default-1']!.persona.slice(0, 80)),
+      },
     });
 
     const voices: string[] = [];

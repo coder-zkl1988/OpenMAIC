@@ -1,16 +1,23 @@
 'use client';
 
-import { useEffect, useRef, useCallback, memo, type RefCallback } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { memo, useMemo, type RefCallback } from 'react';
 import type { ChatSession, ChatMessageMetadata } from '@/lib/types/chat';
 import type { UIMessage } from 'ai';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/lib/hooks/use-i18n';
+import { ClassmateCard } from '@/components/classroom/interaction/classmate-card';
 import { AvatarDisplay } from '@/components/ui/avatar-display';
 import { CircleStop, MessageCircleMore } from 'lucide-react';
-import { InlineActionTag } from './inline-action-tag';
+import { groupWhiteboardSteps, InlineActionTag, isWhiteboardAction } from './inline-action-tag';
 import { useUserProfileStore } from '@/lib/store/user-profile';
 import { useSoftCloseCountdown } from './use-soft-close-countdown';
+import {
+  findMentions,
+  mentionRoster as buildMentionRoster,
+  splitMentions,
+  type MentionRosterMember,
+} from '@/lib/chat/agent-mention';
+import { useAgentRegistry } from '@/lib/orchestration/registry/store';
 
 /** Extended message part type covering standard + custom action parts */
 interface MessagePart {
@@ -21,23 +28,43 @@ interface MessagePart {
   state?: string;
 }
 
-interface ChatSessionProps {
-  readonly mobile?: boolean;
-  readonly revealMessageId?: string | null;
-  readonly session: ChatSession;
-  readonly isActive: boolean;
-  readonly isStreaming?: boolean;
-  readonly activeBubbleId?: string | null;
-  readonly quickReplyMessageId?: string | null;
-  readonly quickReplyHostRef?: RefCallback<HTMLDivElement>;
-  readonly onEndSession?: (sessionId: string) => void;
-  readonly onContinueSession?: (sessionId: string) => void;
-}
-
 const AVATARS = {
   teacher: '/avatars/teacher.png',
   user: '/avatars/user.png',
 };
+
+function MentionText({
+  text,
+  roster,
+  isUser,
+}: {
+  text: string;
+  roster: readonly MentionRosterMember[];
+  isUser: boolean;
+}) {
+  const spans = findMentions(text, roster);
+  if (spans.length === 0) return <>{text}</>;
+  return (
+    <>
+      {splitMentions(text, spans).map((run, index) =>
+        run.mention ? (
+          <span
+            key={`mention-${index}`}
+            data-mention={run.mention}
+            className={cn(
+              'rounded-[4px] px-0.5 font-medium',
+              isUser ? 'bg-primary-foreground/15 font-semibold' : 'bg-accent-soft text-accent-text',
+            )}
+          >
+            {run.text}
+          </span>
+        ) : (
+          <span key={`text-${index}`}>{run.text}</span>
+        ),
+      )}
+    </>
+  );
+}
 
 /**
  * MessageBubble — renders one message as a single chat bubble.
@@ -51,19 +78,28 @@ const MessageBubble = memo(function MessageBubble({
   message,
   isUser,
   isTeacher,
-  isStreaming,
-  isLastMessage,
-  isActive,
+  isLive,
+  highlighted,
+  mentionRoster,
 }: {
   message: UIMessage<ChatMessageMetadata>;
   isUser: boolean;
   isTeacher: boolean;
-  isStreaming: boolean;
-  isLastMessage: boolean;
-  isActive: boolean;
+  isLive: boolean;
+  highlighted: boolean;
+  mentionRoster: readonly MentionRosterMember[];
 }) {
+  const { t } = useI18n();
   const parts: MessagePart[] = (message.parts || []) as MessagePart[];
-  const isLive = !!(isStreaming && isLastMessage);
+  const whiteboardChips = groupWhiteboardSteps(
+    parts
+      .filter((part) => part.type?.startsWith('action-'))
+      .map((part) => ({
+        actionName: part.actionName || part.type.replace('action-', ''),
+        state: part.state || 'result',
+      }))
+      .filter(({ actionName }) => isWhiteboardAction(actionName)),
+  );
 
   // ── Determine renderable content ──
   const hasContent = parts.some(
@@ -71,7 +107,7 @@ const MessageBubble = memo(function MessageBubble({
   );
 
   // Loading dots (between agent_start and first text_delta)
-  if (!hasContent && isActive && message.role === 'assistant') {
+  if (!hasContent && isLive) {
     return (
       <div className="flex gap-1.5 items-center py-1.5 px-1">
         <span
@@ -115,12 +151,11 @@ const MessageBubble = memo(function MessageBubble({
     <div
       data-chat-bubble={isUser ? 'user' : 'agent'}
       className={cn(
-        'inline-block px-2.5 py-1.5 rounded-xl text-[12px] leading-relaxed max-w-full text-left transition-shadow duration-300',
+        'max-w-full rounded-2xl px-3 py-2 text-left text-[13px] leading-relaxed [overflow-wrap:anywhere]',
         isUser
-          ? 'bg-gradient-to-br from-purple-600 to-purple-700 dark:from-purple-500 dark:to-purple-600 text-white rounded-tr-sm shadow-sm shadow-purple-300/30 dark:shadow-purple-900/50 ring-1 ring-purple-500/20'
-          : isTeacher
-            ? 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border border-gray-100 dark:border-gray-700 rounded-tl-sm shadow-sm'
-            : 'bg-indigo-50 dark:bg-indigo-900/20 text-indigo-900 dark:text-indigo-200 border border-indigo-100/50 dark:border-indigo-800/50 rounded-tl-sm',
+          ? 'rounded-tr-sm bg-primary text-primary-foreground'
+          : 'rounded-tl-sm bg-subtle text-fg',
+        highlighted && 'ring-1 ring-accent-line',
       )}
     >
       <span className="whitespace-pre-wrap break-words">
@@ -133,7 +168,7 @@ const MessageBubble = memo(function MessageBubble({
 
             return (
               <span key={`${message.id}-${i}`}>
-                {text}
+                <MentionText text={text} roster={mentionRoster} isUser={isUser} />
                 {isLive && isLast && (
                   <span className="inline-block w-1.5 h-1.5 rounded-full bg-current opacity-50 animate-pulse ml-1 align-middle" />
                 )}
@@ -145,10 +180,12 @@ const MessageBubble = memo(function MessageBubble({
           }
 
           if (part.type?.startsWith('action-')) {
+            const actionName = part.actionName || part.type.replace('action-', '');
+            if (isWhiteboardAction(actionName)) return null;
             return (
               <InlineActionTag
                 key={`${message.id}-action-${i}`}
-                actionName={part.actionName || part.type.replace('action-', '')}
+                actionName={actionName}
                 state={part.state || 'result'}
               />
             );
@@ -157,256 +194,144 @@ const MessageBubble = memo(function MessageBubble({
           return null;
         })}
       </span>
+      {whiteboardChips.length > 0 && (
+        <div
+          role="group"
+          aria-label={t('chat.actionTag.group')}
+          className="mt-1 flex flex-wrap gap-1"
+        >
+          {whiteboardChips.map((chip) => (
+            <InlineActionTag
+              key={`${message.id}-whiteboard-${chip.actionName}`}
+              actionName={chip.actionName}
+              state={chip.running ? 'running' : 'result'}
+              count={chip.count}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 });
 
-export function ChatSessionComponent({
-  mobile = false,
-  revealMessageId,
-  session,
-  isActive,
+export const ChatMessageRow = memo(function ChatMessageRow({
+  message,
+  agentIds,
   isStreaming,
-  activeBubbleId,
-  quickReplyMessageId,
+  highlighted,
+  mobile,
+  quickReplyHostRef,
+}: {
+  quickReplyHostRef?: RefCallback<HTMLDivElement>;
+  message: ChatSession['messages'][number];
+  agentIds: string[];
+  isStreaming: boolean;
+  highlighted: boolean;
+  mobile: boolean;
+}) {
+  const { t } = useI18n();
+  const agents = useAgentRegistry((state) => state.agents);
+  const userAvatar = useUserProfileStore((s) => s.avatar);
+  const mentionRoster = useMemo(
+    () => buildMentionRoster(agentIds, (id) => agents[id] ?? { name: id, role: 'student' }, t),
+    [agentIds, agents, t],
+  );
+  const { metadata } = message;
+  const agentId = metadata?.agentId;
+  const agent = agentId ? agents[agentId] : undefined;
+  const isUser = message.role === 'user' || metadata?.originalRole === 'user';
+  const nameKey = `settings.agentNames.${agentId}`;
+  const translatedName = agentId ? t(nameKey) : nameKey;
+  const name =
+    translatedName !== nameKey
+      ? translatedName
+      : metadata?.senderName || agent?.name || (isUser ? t('common.you') : t('chat.unknown'));
+  const avatar = isUser
+    ? userAvatar || AVATARS.user
+    : metadata?.senderAvatar || agent?.avatar || AVATARS.teacher;
+  const avatarClass = 'size-7 shrink-0 overflow-hidden rounded-full bg-subtle ring-1 ring-line';
+
+  return (
+    <div
+      data-message-id={message.id}
+      data-active-message={highlighted || undefined}
+      className={cn('flex items-start gap-2', isUser && 'flex-row-reverse')}
+    >
+      {agentId && !isUser ? (
+        <ClassmateCard
+          person={{ id: agentId, name, avatar }}
+          triggerLabel={name}
+          triggerClassName={avatarClass}
+          compact={mobile}
+        >
+          <AvatarDisplay src={avatar} alt="" className="text-sm" />
+        </ClassmateCard>
+      ) : (
+        <span className={avatarClass}>
+          <AvatarDisplay src={avatar} alt="" className="text-sm" />
+        </span>
+      )}
+      <div
+        className={cn(
+          'flex min-w-0 max-w-[85%] flex-col gap-1',
+          isUser ? 'items-end' : 'items-start',
+        )}
+      >
+        <span className="max-w-full truncate text-[11px] font-medium leading-tight text-fg-secondary">
+          {name}
+        </span>
+        <MessageBubble
+          message={message}
+          isUser={isUser}
+          isTeacher={metadata?.originalRole === 'teacher' || agent?.role === 'teacher'}
+          isLive={isStreaming && !isUser}
+          highlighted={highlighted}
+          mentionRoster={mentionRoster}
+        />
+        {quickReplyHostRef && <div ref={quickReplyHostRef} className="mt-2 empty:hidden" />}
+      </div>
+    </div>
+  );
+});
+
+export function ChatSessionControls({
+  session,
   quickReplyHostRef,
   onEndSession,
   onContinueSession,
-}: ChatSessionProps) {
+}: {
+  session: ChatSession;
+  quickReplyHostRef?: RefCallback<HTMLDivElement>;
+  onEndSession: (sessionId: string) => void;
+  onContinueSession?: (sessionId: string) => void;
+}) {
   const { t } = useI18n();
-  const userProfileAvatar = useUserProfileStore((s) => s.avatar);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const activeBubbleRef = useRef<HTMLDivElement>(null);
-  const isDiscussion = session.type === 'discussion';
-  const isQA = session.type === 'qa';
-  const canEnd =
-    (isDiscussion || isQA) && (session.status === 'active' || session.status === 'soft-closing');
-  const isEnded = session.status === 'completed' && (isDiscussion || isQA);
-  const isSoftClosing = session.status === 'soft-closing' && (isDiscussion || isQA);
-  const remainingSoftCloseSeconds = useSoftCloseCountdown(session.softCloseDeadline);
-
-  // Track whether user is at the bottom of the scroll container.
-  // When user scrolls up to read history, auto-scroll is suppressed.
-  const isAtBottomRef = useRef(true);
-  const handleScroll = useCallback(() => {
-    const el = scrollContainerRef.current;
-    if (!el) return;
-    isAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-  }, []);
-
-  // Auto-scroll: smooth scroll when a NEW message arrives — always (new agent bubble should be visible)
-  const msgCount = session.messages.length;
-  useEffect(() => {
-    if (!mobile && bottomRef.current) {
-      bottomRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
-      isAtBottomRef.current = true;
-    }
-  }, [mobile, msgCount]);
-
-  // Auto-scroll: rAF-throttled instant scroll as text grows — only when user is at bottom
-  const scrollRaf = useRef(0);
-  useEffect(() => {
-    if (mobile || !isAtBottomRef.current) return;
-    cancelAnimationFrame(scrollRaf.current);
-    scrollRaf.current = requestAnimationFrame(() => {
-      const el = scrollContainerRef.current;
-      if (el) el.scrollTop = el.scrollHeight;
-    });
-    return () => cancelAnimationFrame(scrollRaf.current);
-  }, [mobile, session.messages]);
-
-  // Scroll to active bubble when it changes
-  useEffect(() => {
-    if (
-      activeBubbleId &&
-      activeBubbleRef.current &&
-      (!mobile || activeBubbleId === revealMessageId)
-    ) {
-      activeBubbleRef.current.scrollIntoView({
-        behavior: 'smooth',
-        block: 'nearest',
-      });
-      isAtBottomRef.current = true;
-    }
-  }, [mobile, activeBubbleId, revealMessageId]);
-
-  if (session.messages.length === 0 && !isActive) {
-    return (
-      <div className="h-20 flex items-center justify-center text-center px-2">
-        <p className="text-[10px] text-gray-400 dark:text-gray-500">{t('chat.noMessages')}</p>
-      </div>
-    );
-  }
-
-  // Button text based on session type
-  const endButtonText = isDiscussion ? t('chat.stopDiscussion') : t('chat.endQA');
-
+  const remainingSeconds = useSoftCloseCountdown(session.softCloseDeadline);
   return (
-    <div className="flex flex-col">
-      {/* Messages */}
-      <div
-        ref={scrollContainerRef}
-        onScroll={handleScroll}
-        className={cn('space-y-1', !mobile && 'overflow-y-auto scrollbar-hide')}
-      >
-        {session.messages.map((message, msgIdx) => {
-          const isUser = message.metadata?.originalRole === 'user';
-          const isTeacher = message.metadata?.originalRole === 'teacher';
-          const avatar = isUser
-            ? userProfileAvatar || AVATARS.user
-            : message.metadata?.senderAvatar || AVATARS.teacher;
-          const isActiveBubble = activeBubbleId === message.id;
-          const isLastMessage = msgIdx === session.messages.length - 1;
-
-          return (
-            <motion.div
-              key={message.id}
-              data-active-message={isActiveBubble || undefined}
-              ref={isActiveBubble ? activeBubbleRef : undefined}
-              initial={{ opacity: 0, y: 4 }}
-              animate={
-                isActiveBubble
-                  ? {
-                      opacity: 1,
-                      y: 0,
-                      boxShadow: [
-                        '0 0 0 0 rgba(124, 58, 237, 0)',
-                        '0 0 20px 0 rgba(124, 58, 237, 0.15)',
-                        '0 0 8px 0 rgba(124, 58, 237, 0.08)',
-                      ],
-                    }
-                  : {
-                      opacity: 1,
-                      y: 0,
-                      boxShadow: '0 0 0 0 rgba(124, 58, 237, 0)',
-                    }
-              }
-              transition={
-                isActiveBubble
-                  ? {
-                      boxShadow: {
-                        duration: 2.5,
-                        repeat: Infinity,
-                        ease: 'easeInOut',
-                      },
-                      default: { duration: 0.3 },
-                    }
-                  : { duration: 0.3 }
-              }
-              className={cn(
-                'flex rounded-lg border-l-[3px] border-l-transparent transition-[background-color,border-color] duration-300',
-                mobile ? 'gap-2.5 px-2.5 py-2' : 'gap-2 px-1.5 py-1',
-                isUser && 'flex-row-reverse',
-                isActiveBubble &&
-                  'border-l-violet-500 dark:border-l-violet-400 bg-violet-50/50 dark:bg-violet-900/20',
-              )}
-            >
-              {/* Mini Avatar */}
-              <div className="w-5 h-5 rounded-full overflow-hidden bg-gray-100 dark:bg-gray-800 shrink-0 mt-0.5 ring-1 ring-gray-200/50 dark:ring-gray-700/50">
-                <AvatarDisplay src={avatar} alt="avatar" className="text-xs" />
-              </div>
-
-              {/* Content */}
-              <div className={cn('flex-1 min-w-0', isUser && 'text-right')}>
-                <span
-                  className={cn(
-                    'text-[9px] font-bold uppercase tracking-wider block mb-0.5',
-                    isUser
-                      ? 'text-purple-500 dark:text-purple-400'
-                      : isTeacher
-                        ? 'text-purple-400 dark:text-purple-300'
-                        : 'text-indigo-400 dark:text-indigo-300',
-                  )}
-                >
-                  {(() => {
-                    const agentId = message.metadata?.agentId;
-                    if (agentId) {
-                      const i18nName = t(`settings.agentNames.${agentId}`);
-                      if (i18nName !== `settings.agentNames.${agentId}`) return i18nName;
-                    }
-                    return message.metadata?.senderName || t('chat.unknown');
-                  })()}
-                </span>
-
-                <MessageBubble
-                  message={message}
-                  isUser={isUser}
-                  isTeacher={isTeacher}
-                  isStreaming={!!isStreaming}
-                  isLastMessage={isLastMessage}
-                  isActive={isActive}
-                />
-                {quickReplyMessageId === message.id && (
-                  <div ref={quickReplyHostRef} className="mt-2 empty:hidden" />
-                )}
-              </div>
-            </motion.div>
-          );
-        })}
-
-        {/* A whiteboard projection can hand back the turn without a message bubble. */}
-        {quickReplyMessageId === null && (
-          <div ref={quickReplyHostRef} className="mt-2 px-2.5 empty:hidden" />
-        )}
-
-        {/* Session ended indicator */}
-        <AnimatePresence>
-          {isEnded && (
-            <motion.div
-              initial={{ opacity: 0, scaleX: 0 }}
-              animate={{ opacity: 1, scaleX: 1 }}
-              exit={{ opacity: 0, scaleX: 0 }}
-              transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-              className="mx-3 mt-2 mb-1 flex items-center gap-2"
-            >
-              <div className="flex-1 h-px bg-gradient-to-r from-transparent via-gray-200 dark:via-gray-700 to-transparent" />
-              <span className="flex items-center gap-1 text-[9px] text-gray-400 dark:text-gray-500 font-medium">
-                <CircleStop className="w-2.5 h-2.5" />
-                {t('chat.ended')}
-              </span>
-              <div className="flex-1 h-px bg-gradient-to-r from-transparent via-gray-200 dark:via-gray-700 to-transparent" />
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        <div ref={bottomRef} />
-      </div>
-
-      {/* Session controls for Q&A and Discussion */}
-      <AnimatePresence>
-        {canEnd && onEndSession && (
-          <motion.div
-            initial={{ opacity: 0, y: 5 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 5 }}
-            className="mt-2 mx-2 flex flex-wrap items-center justify-center gap-1.5"
+    <>
+      {quickReplyHostRef && <div ref={quickReplyHostRef} className="mt-2 px-2.5 empty:hidden" />}
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <button
+          data-session-end
+          onClick={() => onEndSession(session.id)}
+          className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium text-fg-secondary hover:bg-subtle hover:text-fg"
+        >
+          <CircleStop className="size-3.5" />
+          {session.type === 'discussion' ? t('chat.stopDiscussion') : t('chat.endQA')}
+        </button>
+        {session.status === 'soft-closing' && onContinueSession && (
+          <button
+            onClick={() => onContinueSession(session.id)}
+            className="inline-flex h-7 items-center gap-1.5 rounded-md bg-accent-soft px-2 text-[11px] font-medium text-accent-text"
           >
-            <button
-              data-session-end
-              onClick={() => onEndSession(session.id)}
-              className="h-7 bg-red-50/80 dark:bg-red-900/20 text-red-600 dark:text-red-400 border border-red-200/60 dark:border-red-800/50 px-2.5 rounded-md text-[11px] font-semibold flex items-center gap-1.5 transition-colors hover:bg-red-100 dark:hover:bg-red-900/35"
-            >
-              <CircleStop className="size-3" />
-              {endButtonText}
-            </button>
-            {isSoftClosing && onContinueSession && (
-              <button
-                onClick={() => onContinueSession(session.id)}
-                className="h-7 bg-white dark:bg-gray-800 text-purple-600 dark:text-purple-300 border border-purple-200 dark:border-purple-700 px-2.5 rounded-md text-[11px] font-semibold flex items-center gap-1.5 transition-colors hover:bg-purple-50 dark:hover:bg-purple-900/25"
-              >
-                <MessageCircleMore className="size-3" />
-                {t('chat.softClosing')}
-                {remainingSoftCloseSeconds !== undefined && (
-                  <span className="text-[9px] font-medium tabular-nums text-gray-400 dark:text-gray-500">
-                    {remainingSoftCloseSeconds}s
-                  </span>
-                )}
-              </button>
+            <MessageCircleMore className="size-3.5" />
+            {t('chat.softClosing')}
+            {remainingSeconds !== undefined && (
+              <span className="tabular-nums">{remainingSeconds}s</span>
             )}
-          </motion.div>
+          </button>
         )}
-      </AnimatePresence>
-    </div>
+      </div>
+    </>
   );
 }

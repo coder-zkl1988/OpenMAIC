@@ -356,15 +356,13 @@ describe('Pi director prompt closure routing', () => {
   it('keeps concept and mechanism questions teacher-led before student reactions', () => {
     const prompt = buildDirectorPrompt(makeBody(), agents);
 
-    expect(prompt).toContain('call the teacher first when available');
-    expect(prompt).toContain('Use the assistant fallback only under rule 6');
-    expect(prompt).toContain('concept/mechanism/process questions');
-    expect(prompt).toContain('first substantive answer should come from the teacher by default');
-    expect(prompt).toContain('or a teaching assistant when the teacher is unavailable');
     expect(prompt).toContain(
-      'Students may react after the teacher/assistant has made the core point',
+      'For an unaddressed question needing a substantive explanation, ask the teacher',
     );
-    expect(prompt).toContain('do not let a student take the first substantive explanation');
+    expect(prompt).toContain(
+      'A learner addressing a classmate or a scripted class moment takes precedence',
+    );
+    expect(prompt).toContain('A student can share a guess or example from their own perspective');
   });
 
   it('lets the Director choose when useful classroom turns are complete', () => {
