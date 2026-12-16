@@ -44,6 +44,7 @@ import {
   type ModelSettingsView,
 } from '@/lib/model-settings/client';
 import type { ModelConfigLayer } from '@/lib/server/model-config/resolve-slot';
+import type { SettingsSection } from '@/lib/types/settings';
 import { setDeploymentConfigForTests } from '@/lib/server/model-config/runtime';
 import {
   applyModelSettingsChange,
@@ -154,10 +155,16 @@ function recordingApply(view: ModelSettingsView) {
   return { apply, changes };
 }
 
-async function openDialog(view: ModelSettingsView) {
+async function openDialog(view: ModelSettingsView, initialSection?: SettingsSection) {
   served = view;
   modelSettingsClient.adopt(view);
-  mount(createElement(SettingsDialog, { open: true, onOpenChange: () => {} }));
+  mount(
+    createElement(SettingsDialog, {
+      open: true,
+      onOpenChange: () => {},
+      ...(initialSection ? { initialSection } : {}),
+    }),
+  );
   await flush();
   return [...document.body.querySelectorAll('[data-testid^="settings-nav-"]')].map((item) =>
     item.getAttribute('data-testid')!.replace('settings-nav-', ''),
@@ -238,11 +245,24 @@ describe('the settings sections', () => {
     },
   );
 
-  it('lists Token Plan, Model Services and Course Model when users may set things up', async () => {
+  it('falls back to the first available section when account auth is disabled', async () => {
+    const original = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === '/api/auth/me'
+        ? Promise.resolve(Response.json({ errorCode: 'ACCOUNT_AUTH_DISABLED' }, { status: 404 }))
+        : original(input, init),
+    );
     const nav = await openDialog(
       viewFor({ providers, slots: { llm: 'operator:deepseek-v4-pro' } }),
     );
     expect(nav).toEqual(['token-plan', 'model-services', 'course-models', 'general']);
+  });
+
+  it('lists Token Plan, Model Services and Course Model when users may set things up', async () => {
+    const nav = await openDialog(
+      viewFor({ providers, slots: { llm: 'operator:deepseek-v4-pro' } }),
+    );
+    expect(nav).toEqual(['account', 'token-plan', 'model-services', 'course-models', 'general']);
   });
 
   it('lists only Course Model without user keys', async () => {
@@ -254,7 +274,7 @@ describe('the settings sections', () => {
         lock: ['document'],
       }),
     );
-    expect(nav).toEqual(['course-models', 'general']);
+    expect(nav).toEqual(['account', 'course-models', 'general']);
     // Opened on its default section (Token Plan), it lands on Course Model.
     expect(document.body.textContent).toContain('settings.courseModels.nav');
   });
@@ -270,7 +290,7 @@ describe('the settings sections', () => {
         allowUserKeys: false,
       }),
     );
-    expect(nav).toEqual(['model-services', 'course-models', 'general']);
+    expect(nav).toEqual(['account', 'model-services', 'course-models', 'general']);
     click(document.body.querySelector<HTMLElement>('[data-testid="settings-nav-model-services"]')!);
     await flush();
     const tabs = [...document.body.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent);
@@ -337,8 +357,9 @@ describe('the settings sections', () => {
   it('shows the diagram with every card read-only when the administrator fixed everything', async () => {
     const nav = await openDialog(
       viewFor({ providers, slots: { llm: 'operator:deepseek-v4-pro' }, lock: 'all' }),
+      'course-models',
     );
-    expect(nav).toEqual(['course-models', 'general']);
+    expect(nav).toEqual(['account', 'course-models', 'general']);
     expect(document.body.querySelector('[data-admin-notice]')?.textContent).toContain(
       'settings.modelSettings.adminNotice',
     );
@@ -386,7 +407,7 @@ describe('labels without user keys or with everything locked', () => {
   });
 
   it('names them on the read-only diagram', async () => {
-    await openDialog(viewFor({ ...labelled, lock: 'all' }));
+    await openDialog(viewFor({ ...labelled, lock: 'all' }), 'course-models');
     const line = (slot: string) =>
       document.body.querySelector(`[data-locked-slot="${slot}"]`)?.textContent;
     expect(line('document')).toContain('MinerU');

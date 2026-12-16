@@ -16,6 +16,8 @@ import { validateAppScene, validateAppStage } from '@/lib/document-store/validat
 import { configuredLazyAssetByteStore } from '@/lib/persistence/asset-byte-store';
 import { resolveAssetPendingTtlMs } from '@/lib/persistence/asset-pending-ttl';
 import { resolveAssetQuotaBytes } from '@/lib/persistence/asset-quota';
+import { ensureAccountAuthSchema } from '@/lib/persistence/account-auth';
+import { ensureBillingStoreSchema } from '@/lib/persistence/billing-store';
 import { ensureLegacyClassroomImportSchema } from '@/lib/persistence/legacy-classroom-imports';
 import { ensureOwnerMaterialSchema } from '@/lib/persistence/owner-materials';
 import { fenceOwnerWrite } from '@/lib/persistence/owner-merges';
@@ -94,6 +96,8 @@ async function createServerPersistenceProvider(
     // backfill in ensureStageMetaSchema runs under the same lock, before any
     // store below is built.
     await withSchemaBootstrapLock(queryable, async (locked) => {
+      await ensureAccountAuthSchema(locked);
+      await ensureBillingStoreSchema(locked);
       await ensureSchema(locked);
       await ensureDocumentSchema(locked);
       await ensureStageMetaSchema(locked);

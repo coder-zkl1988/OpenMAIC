@@ -16,9 +16,12 @@ import { AGENT_SESSION_MATERIAL_PG_MIGRATIONS } from '@openmaic/storage/material
 import type { SchemaMigrationSet } from '@openmaic/storage/pg-migrations';
 import { RUNTIME_PG_MIGRATIONS } from '@openmaic/storage/runtime/pg';
 import { USER_SKILL_PG_MIGRATIONS } from '@openmaic/storage/skill/pg';
+import { BILLING_PG_MIGRATIONS } from '@openmaic/storage/billing/pg';
 
 import { OWNER_AGENT_MIGRATIONS } from '@/lib/server/agents/store';
 
+import { ACCOUNT_AUTH_MIGRATIONS } from './account-auth';
+import { BILLING_STORE_MIGRATIONS } from './billing-store';
 import { CHATGPT_PLAN_MIGRATIONS } from './chatgpt-plan';
 import { GENERATION_RUN_MIGRATIONS } from './generation-runs';
 import { LEGACY_CLASSROOM_IMPORT_MIGRATIONS } from './legacy-classroom-imports';
@@ -34,6 +37,7 @@ import { STAGE_META_MIGRATIONS } from './stage-meta';
 import { WORKSPACE_MODEL_CONFIG_MIGRATIONS } from './workspace-model-config';
 
 export const APP_SCHEMA_STORES: readonly SchemaMigrationSet[] = [
+  ACCOUNT_AUTH_MIGRATIONS,
   RUNTIME_PG_MIGRATIONS,
   DOCUMENT_PG_MIGRATIONS,
   STAGE_META_MIGRATIONS,
@@ -54,4 +58,6 @@ export const APP_SCHEMA_STORES: readonly SchemaMigrationSet[] = [
   PBL_MIGRATIONS,
   RENDER_JOB_MIGRATIONS,
   CHATGPT_PLAN_MIGRATIONS,
+  BILLING_STORE_MIGRATIONS,
+  BILLING_PG_MIGRATIONS,
 ];

@@ -406,6 +406,11 @@ export interface StatelessChatRequest {
     }>;
     /** Pi PoC: opt in to whiteboard tools; defaults off to keep the first A/B pass comparable. */
     piEnableWhiteboardTools?: boolean;
+    /** Agents explicitly addressed by a learner mention such as `@Alice`. */
+    addressedAgentIds?: string[];
+    momentKind?: DiscussionMomentKind;
+    piMaxAgentTurns?: number;
+    piMaxActionsPerAgent?: number;
     /** Restrict the request to a text-only teaching-assistant aside. */
     asideToLecture?: boolean;
   };
@@ -435,6 +440,74 @@ export type ParsedToolCall = ParsedAction;
 /**
  * Server-Sent Events for stateless chat API
  */
+export type DiscussionMomentKind = 'lecture' | 'ask-learner' | 'quiz-review';
+
+/**
+ * Why the director casts a speaker: call_agent's optional `castReason`. A
+ * missing or unknown value is ignored (never fails the call); a valid one is
+ * echoed on agent_start and kept in the message metadata.
+ */
+export const CAST_REASONS = [
+  /** Answers the learner's question or request */
+  'answers_learner',
+  /** The learner (or the teacher) named this agent */
+  'addressed',
+  /** Opens the class moment with their own line */
+  'opens_moment',
+  /** A follow-up "why" / "what if" the last answer opened */
+  'follow_up',
+  /** Voices the confusion their level leads to */
+  'voices_confusion',
+  /** Clears up a confusion, or a peer's wrong or unsure line */
+  'clears_up',
+  /** A concrete example or hands-on tip */
+  'example_or_tip',
+  /** A quick check of understanding */
+  'checks_understanding',
+  /** Puts a direct question to the learner */
+  'asks_learner',
+  /** A short peer reaction */
+  'reacts',
+  /** Closes the moment or leads back to the lesson */
+  'wraps_up',
+  'other',
+] as const;
+
+export type CastReason = (typeof CAST_REASONS)[number];
+
+export function isCastReason(value: unknown): value is CastReason {
+  return typeof value === 'string' && (CAST_REASONS as readonly string[]).includes(value);
+}
+
+/**
+ * The director's casting rules: 'persona' (who each person is decides who
+ * speaks) or 'legacy' (the earlier role-order rules), for A/B evals and
+ * rollback. Server env OPENMAIC_PI_PERSONA_CASTING ('legacy', '0', 'false' or
+ * 'off' selects 'legacy'); default 'persona'.
+ */
+export type PiCastingMode = 'persona' | 'legacy';
+
+/** What an eval-only child stub learns about one call_agent turn */
+export interface PiChildTurnStubInput {
+  agentId: string;
+  agentName: string;
+  role: string;
+  instruction: string;
+  castReason?: CastReason;
+  /** 0-based index of this child turn in the loop */
+  turnIndex: number;
+  /** Scenes whose read_scene evidence was attached to this delegation */
+  evidenceSceneIds: readonly string[];
+}
+
+/**
+ * Eval-only injection point (runPiDirectorLoop opts.childTurnStub, passed on
+ * to buildCallAgentTool): replaces the child LLM run with scripted speech.
+ * call_agent still emits agent_start / text_delta / agent_end and records the
+ * turn; '' is an empty turn. Never set by the route.
+ */
+export type PiChildTurnStub = (input: PiChildTurnStubInput) => string | Promise<string>;
+
 export type StatelessEvent =
   | {
       type: 'agent_start';
@@ -444,6 +517,7 @@ export type StatelessEvent =
         agentName: string;
         agentAvatar?: string;
         agentColor?: string;
+        castReason?: CastReason;
       };
     }
   | { type: 'agent_end'; data: { messageId: string; agentId: string } }

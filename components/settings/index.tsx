@@ -3,13 +3,23 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { X, Settings, Boxes, CreditCard, GraduationCap, Sparkles, BarChart3 } from 'lucide-react';
+import {
+  X,
+  Settings,
+  Boxes,
+  CreditCard,
+  GraduationCap,
+  Sparkles,
+  BarChart3,
+  UserRound,
+} from 'lucide-react';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { useAgentRuntimeAvailable } from '@/lib/hooks/use-agent-runtime-available';
 import { settingsSections } from '@/lib/model-settings/shape';
 import { useModelSettingsView } from '@/lib/model-settings/use-model-settings';
 import { cn } from '@/lib/utils';
 import { sandboxRequest } from '@/components/sandbox/client';
+import { AccountSettings } from './account-settings';
 import { SandboxSettings } from './sandbox-settings';
 import { GeneralSettings } from './general-settings';
 import { SkillSettings } from './skill-settings';
@@ -34,6 +44,7 @@ interface SettingsDialogProps {
 }
 
 const NAV: { id: SettingsSection; icon: typeof Settings; label: string }[] = [
+  { id: 'account', icon: UserRound, label: 'settings.account.nav' },
   { id: 'token-plan', icon: CreditCard, label: 'settings.tokenPlan.nav' },
   { id: 'model-services', icon: Boxes, label: 'settings.modelServices.nav' },
   { id: 'course-models', icon: GraduationCap, label: 'settings.courseModels.nav' },
@@ -53,12 +64,14 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
   const { t } = useI18n();
 
   // Navigation
-  const [requestedSection, setActiveSection] = useState<SettingsSection>('token-plan');
+  const [requestedSection, setActiveSection] = useState<SettingsSection>('account');
   // Skills are served by the agent runtime (`/api/agent/skills` 404s without
   // it), so the section is offered only once the server says the runtime is
   // available. Until then — and on a deployment without it — the item is
   // hidden, and a request to open it lands on the first section instead.
   const skillsAvailable = useAgentRuntimeAvailable();
+  const [accountAvailable, setAccountAvailable] = useState(true);
+  const hideUnavailableAccount = useCallback(() => setAccountAvailable(false), []);
   const [sandboxSettingsAvailable, setSandboxSettingsAvailable] = useState(false);
   useEffect(() => {
     if (!open) return;
@@ -84,15 +97,17 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
     ? SERVICE_TABS.filter((tab) => sections.modelServices.includes(TAB_CAPABILITY[tab]))
     : SERVICE_TABS;
   const listed = (id: SettingsSection) =>
-    id === 'sandbox'
-      ? sandboxSettingsAvailable
-      : id === 'skills'
-        ? skillsAvailable
-        : id === 'token-plan'
-          ? !sections || sections.tokenPlan
-          : id === 'model-services'
-            ? serviceTabs.length > 0
-            : true;
+    id === 'account'
+      ? accountAvailable
+      : id === 'sandbox'
+        ? sandboxSettingsAvailable
+        : id === 'skills'
+          ? skillsAvailable
+          : id === 'token-plan'
+            ? !sections || sections.tokenPlan
+            : id === 'model-services'
+              ? serviceTabs.length > 0
+              : true;
   const nav = NAV.filter(({ id }) => listed(id));
   // A section that is not listed (asked for, or the default) lands on the first one.
   const activeSection = listed(requestedSection) ? requestedSection : nav[0].id;
@@ -165,6 +180,8 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
   // Get header content based on section
   const getHeaderContent = () => {
     switch (activeSection) {
+      case 'account':
+        return <h2 className="text-lg font-semibold">{t('settings.account.nav')}</h2>;
       case 'model-services':
         return (
           <div>
@@ -276,6 +293,10 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
                 fillsHeight ? 'flex min-h-0 flex-1 flex-col pt-3' : 'flex-1 overflow-y-auto',
               )}
             >
+              {activeSection === 'account' && (
+                <AccountSettings onUnavailable={hideUnavailableAccount} />
+              )}
+
               {activeSection === 'general' && <GeneralSettings />}
               {activeSection === 'sandbox' && <SandboxSettings />}
 

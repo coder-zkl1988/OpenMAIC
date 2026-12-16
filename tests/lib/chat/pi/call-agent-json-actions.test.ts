@@ -559,7 +559,7 @@ describe('Pi call_agent JSON action output', () => {
     });
   });
 
-  it('allows the Director to retry suppressed child turns', async () => {
+  it('stops after two suppressed child turns', async () => {
     const onAgentDone = vi.fn();
     const { buildCallAgentTool } = await import('@/lib/chat/pi/tools/call-agent');
     const events: StatelessEvent[] = [];
@@ -583,12 +583,11 @@ describe('Pi call_agent JSON action output', () => {
     mockChildWithJsonOutput(residue);
     await tool.execute('c2', { agentId: teacher.id, instruction: 'go' });
 
-    // Suppression still applies, but the Director can request another response.
+    // A third request is blocked after two consecutive suppressed turns.
     mocks.buildAgent.mockReset();
     mockChildWithJsonOutput(residue);
     const third = await tool.execute('c3', { agentId: teacher.id, instruction: 'go' });
-    expect(third.details).toMatchObject({ text: '' });
-    expect(third.details).not.toHaveProperty('skipped');
+    expect(third.details).toMatchObject({ skipped: true, reason: 'consecutive_empty_turns' });
   });
 
   it('counts real speech that merely discusses JSON/brackets as a substantive turn', async () => {
@@ -2205,11 +2204,11 @@ describe('Pi call_agent JSON action output', () => {
     const r2 = (await call()) as { details: Record<string, unknown> };
     const r3 = (await call()) as { details: Record<string, unknown> };
 
-    // Empty turns remain observable without imposing a retry count.
-    expect(onAgentDone).toHaveBeenCalledTimes(3);
+    // Empty turns remain observable, then the retry guard blocks the next call.
+    expect(onAgentDone).toHaveBeenCalledTimes(2);
     expect(r1.details.skipped).toBeFalsy();
     expect(r2.details.skipped).toBeFalsy();
-    expect(r3.details.skipped).toBeFalsy();
+    expect(r3.details).toMatchObject({ skipped: true, reason: 'consecutive_empty_turns' });
   });
 
   it('treats a thrown child run as an empty turn without escaping execute', async () => {

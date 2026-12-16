@@ -182,7 +182,7 @@ describe('Pi Director completion and request cancellation', () => {
   });
   afterEach(() => vi.unstubAllEnvs());
   it.each(['legacy', 'native'] as const)(
-    'lets the route complete eight %s delegations under default settings',
+    'caps the route at six %s delegations under default settings',
     async (mode) => {
       let directorCalls = 0;
       let childCalls = 0;
@@ -199,8 +199,8 @@ describe('Pi Director completion and request cancellation', () => {
       });
       const events: StatelessEvent[] = [];
       await runRoute(events, mode);
-      expect(childCalls).toBe(8);
-      expect(done(events).totalAgents).toBe(8);
+      expect(childCalls).toBe(6);
+      expect(done(events).totalAgents).toBe(6);
       expect(done(events).cueUserReceived).toBe(true);
     },
   );
@@ -361,7 +361,7 @@ describe('Pi Director completion and request cancellation', () => {
     expect(done(events).directorToolTrace).toHaveLength(20);
     expect(done(events).totalAgents).toBe(0);
   });
-  it('delivers nine valid Legacy actions and subsequent speech through the route under default settings', async () => {
+  it('caps Legacy actions per child turn and preserves subsequent speech', async () => {
     let n = 0;
     const actions = [
       { type: 'action', name: 'wb_open', params: {} },
@@ -379,8 +379,8 @@ describe('Pi Director completion and request cancellation', () => {
     );
     const events: StatelessEvent[] = [];
     await runRoute(events);
-    expect(events.filter((e) => e.type === 'action')).toHaveLength(9);
-    expect(done(events).totalActions).toBe(9);
+    expect(events.filter((e) => e.type === 'action')).toHaveLength(8);
+    expect(done(events).totalActions).toBe(8);
     expect(
       events
         .filter((e) => e.type === 'text_delta')
@@ -619,7 +619,8 @@ describe('Pi Director completion and request cancellation', () => {
       'empty',
       'legacy',
       {
-        providerCalls: 10,
+        // Cap the director before the runtime can reject a third empty delegation.
+        providerCalls: 2,
         childCalls: 2,
         timeoutMs: 2000,
         toolTimeoutMs: 1000,
@@ -631,7 +632,7 @@ describe('Pi Director completion and request cancellation', () => {
     expect(report.repeatedCalls).toBe(1);
     expect(report.done).toBeUndefined();
   });
-  it('allows a third delegation after two empty Legacy results', async () => {
+  it('stops after two consecutive empty Legacy results', async () => {
     let n = 0;
     let child = 0;
     mocks.streamLLM.mockImplementation((_p, source) => {
@@ -643,10 +644,10 @@ describe('Pi Director completion and request cancellation', () => {
     });
     const events: StatelessEvent[] = [];
     await run(events);
-    expect(child).toBe(3);
-    expect(done(events).totalAgents).toBe(3);
+    expect(child).toBe(2);
+    expect(done(events).totalAgents).toBe(2);
   });
-  it('allows a third Native delegation after two partial token-limited responses', async () => {
+  it('stops after two consecutive partial Native responses', async () => {
     let n = 0;
     let child = 0;
     mocks.streamLLM.mockImplementation((_p, source) => {
@@ -661,14 +662,14 @@ describe('Pi Director completion and request cancellation', () => {
     });
     const events: StatelessEvent[] = [];
     await run(events, new AbortController(), 'native');
-    expect(child).toBe(3);
+    expect(child).toBe(2);
     expect(
       events
         .filter((e) => e.type === 'text_delta')
         .map((e) => e.data.content)
         .join(''),
     ).toContain('Partial visible explanation');
-    expect(done(events).totalAgents).toBe(3);
+    expect(done(events).totalAgents).toBe(2);
   });
   it.each(['director', 'legacy', 'native'] as const)(
     'cancels while %s provider is pending without a done event',

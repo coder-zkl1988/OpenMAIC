@@ -70,8 +70,17 @@ export async function proxy(request: NextRequest) {
     return forward();
   }
 
-  // Whitelist: access-code endpoints, health check
-  if (pathname.startsWith('/api/access-code/') || pathname === '/api/health') {
+  // Whitelist: access-code endpoints, health check, account authentication,
+  // and the payment notification webhook. Login and registration must remain
+  // reachable before an access-code cookie exists; the account routes still
+  // enforce their own same-origin policy, and the webhook authenticates by
+  // its Waffo signature instead of a cookie.
+  if (
+    pathname.startsWith('/api/access-code/') ||
+    pathname === '/api/health' ||
+    pathname.startsWith('/api/auth/') ||
+    pathname === '/api/billing/webhooks/pancake'
+  ) {
     return forward();
   }
 

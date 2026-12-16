@@ -1053,18 +1053,18 @@ const useStageStoreBase = create<StageState>()((set, get) => ({
     // is kept for when no roster applies.
     const settings = useSettingsStore.getState();
     const nextRosterIds = configs.map((a) => a.id);
-    if (nextRosterIds.length === 0 && settings.presetAgentChoice.length > 0) {
-      // The roster the kept choice stepped aside for is gone: same as loading
+    if (nextRosterIds.length === 0 && settings.parkedPresetAgentIds.length > 0) {
+      // The roster the parked choice stepped aside for is gone: same as loading
       // a course without a roster.
       settings.setAgentMode('preset');
-      settings.setSelectedAgentIds(settings.presetAgentChoice);
+      settings.setSelectedAgentIds(settings.parkedPresetAgentIds);
       settings.setAgentSelectionIsUserSet(true);
-      settings.setPresetAgentChoice([]);
+      settings.setParkedPresetAgentIds([]);
     } else if (!settings.agentSelectionIsUserSet) {
       settings.setSelectedAgentIds(nextRosterIds);
     } else if (settings.agentMode === 'preset') {
       if (nextRosterIds.length > 0) {
-        settings.setPresetAgentChoice(settings.selectedAgentIds);
+        settings.setParkedPresetAgentIds(settings.selectedAgentIds);
         settings.setAgentMode('auto');
         settings.setSelectedAgentIds(nextRosterIds);
         settings.setAgentSelectionIsUserSet(false);

@@ -18,7 +18,12 @@ import {
   isPiNativeChildSpotlightEnabled,
 } from '@/lib/config/feature-flags';
 import { createLogger } from '@/lib/logger';
-import { resolveAgentConfigs } from '@/lib/chat/pi/config';
+import {
+  getPiEnableWhiteboardTools,
+  getPiMaxActionsPerAgent,
+  getPiMaxAgentTurns,
+  resolveAgentConfigs,
+} from '@/lib/chat/pi/config';
 import { createWhiteboardPreview } from '@/lib/chat/pi/whiteboard-preview';
 import { getRenderServiceCapability } from '@/lib/server/render-service';
 import { runPiDirectorLoop } from '@/lib/chat/pi/director-loop';
@@ -214,8 +219,7 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
     };
 
     const supportsToolImages = modelInfo?.capabilities?.vision === true;
-    const enableWhiteboardTools =
-      body.config.asideToLecture !== true && body.config.piEnableWhiteboardTools === true;
+    const enableWhiteboardTools = getPiEnableWhiteboardTools(body);
     const childRuntimeMode = isPiNativeChildRuntimeEnabled() ? 'native' : 'legacy';
     const enableNativeChildSpotlight = isPiNativeChildSpotlightEnabled();
     const requestStartStageId = body.storeState.stage?.id;
@@ -319,6 +323,8 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
           contextWindow: modelInfo?.contextWindow,
           abortSignal: signal,
           signal,
+          maxAgentTurns: getPiMaxAgentTurns(body),
+          maxActionsPerAgent: getPiMaxActionsPerAgent(body),
           enableWhiteboardTools,
           childRuntimeMode,
           enableNativeChildSpotlight,

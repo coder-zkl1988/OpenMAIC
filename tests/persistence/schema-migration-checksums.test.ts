@@ -19,6 +19,13 @@ const SHIPPED: readonly (readonly [
   checksum: string,
 ])[] = [
   [
+    'account-auth',
+    1,
+    'baseline',
+    false,
+    'ea12c89dfcd0519becc238c22e6b633ae2a7267a5aad126f2429c6cc439dee8f',
+  ],
+  [
     'runtime',
     1,
     'baseline',
@@ -250,6 +257,13 @@ const SHIPPED: readonly (readonly [
     '73994d78d22a31a3b7c62f9ecb147a20bd70ffa17ab036f7bd6a75df682d9827',
   ],
   [
+    'generation-runs',
+    6,
+    'run_credits',
+    true,
+    '1a2d9bc02881171bac118cd15ee57924f540491d1cbf6d44a320f734dafa63bd',
+  ],
+  [
     'sandbox-environments',
     1,
     'baseline',
@@ -437,6 +451,20 @@ const SHIPPED: readonly (readonly [
     'sign-in-outcomes',
     true,
     'd47e3610f9b09b887fbf0d11ed6cb39f9254df599fb8a51d9a1ec5cd4d90988e',
+  ],
+  [
+    'billing-store',
+    1,
+    'baseline',
+    false,
+    '9e024564a711d987b6557dbb0380ee31f313156f172dce9813227504207f033a',
+  ],
+  [
+    'billing',
+    1,
+    'baseline',
+    false,
+    '6276bf4957fd72142fa9b2be1d69e05c20345b782a0a02354641cd9a7538a4c8',
   ],
 ];
 

@@ -51,8 +51,9 @@ interface ClassroomLoadSettings {
   agentMode: 'preset' | 'auto';
   selectedAgentIds: string[];
   agentSelectionIsUserSet: boolean;
-  presetAgentChoice: string[];
-  setPresetAgentChoice: (ids: string[]) => void;
+  parkedPresetAgentIds?: string[];
+  presetAgentsInGeneratedCourses?: boolean;
+  setParkedPresetAgentIds?: (ids: string[]) => void;
   setAgentMode: (mode: 'preset' | 'auto') => void;
   setSelectedAgentIds: (ids: string[]) => void;
   setAgentSelectionIsUserSet: (isUserSet: boolean) => void;
@@ -203,27 +204,32 @@ export async function runClassroomLoad<TMediaTasks = unknown>({
     }
 
     if (!isCurrent()) return { outcome: 'cancelled' };
-    applyGeneratedAgents(classroomId, effectiveConfigs);
+    const generatedAgentIds = applyGeneratedAgents(classroomId, effectiveConfigs);
 
     const agentsKnown = agentsReady ? await agentsReady() : true;
     if (!isCurrent()) return { outcome: 'cancelled' };
-    // A freshness sync can replace the roster during that wait: the selection
-    // follows the roster the stage has now, not the one applied above.
+    // A freshness sync can replace the roster during that wait: selection must
+    // follow the stage as it exists now, not the roster applied before the await.
     const stageNow = getCurrentStage();
     const rosterNow =
       (stageNow?.id === classroomId ? stageNow.generatedAgentConfigs : undefined) ??
       effectiveConfigs;
+    const generatedAgentIdsNow = rosterNow?.map((config) => config.id) ?? generatedAgentIds;
     const settings = getSettings();
+    const parked = Array.isArray(settings.parkedPresetAgentIds)
+      ? settings.parkedPresetAgentIds
+      : [];
     const {
       selection: next,
       isUserSet,
-      presetChoice = [],
+      parkedPresetAgentIds: nextParked = [],
     } = restoreSelection({
       persisted: { mode: settings.agentMode, selectedAgentIds: settings.selectedAgentIds },
       persistedIsUserSet: settings.agentSelectionIsUserSet,
-      persistedPresetChoice: settings.presetAgentChoice,
-      generatedAgentIds: rosterNow.map((config) => config.id),
+      generatedAgentIds: generatedAgentIdsNow,
       stageAgentIds: stageNow?.agentIds,
+      parkedPresetAgentIds: parked,
+      presetInGeneratedCourses: settings.presetAgentsInGeneratedCourses,
       isPresetAgent: (id) => {
         const agent = getAgent(id);
         // Unknown before the custom agents arrived: possibly one of them.
@@ -240,8 +246,11 @@ export async function runClassroomLoad<TMediaTasks = unknown>({
     if (isUserSet !== settings.agentSelectionIsUserSet) {
       settings.setAgentSelectionIsUserSet(isUserSet);
     }
-    if (presetChoice.join() !== settings.presetAgentChoice.join()) {
-      settings.setPresetAgentChoice(presetChoice);
+    if (
+      settings.setParkedPresetAgentIds &&
+      (nextParked.length !== parked.length || nextParked.some((id, i) => id !== parked[i]))
+    ) {
+      settings.setParkedPresetAgentIds(nextParked);
     }
     return { outcome: 'ready' };
   } catch (error) {

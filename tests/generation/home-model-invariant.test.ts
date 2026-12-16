@@ -39,7 +39,7 @@ beforeEach(() => {
   }));
   vi.stubGlobal('fetch', () => new Promise(() => {}));
   useAgentRegistry.setState({ customAgentsLoaded: true });
-  useSettingsStore.setState({ agentMode: 'auto', presetAgentChoice: [] });
+  useSettingsStore.setState({ agentMode: 'auto', parkedPresetAgentIds: [] });
   toastError.mockClear();
   toastSuccess.mockClear();
   root = createRoot(document.body.appendChild(document.createElement('div')));

@@ -74,6 +74,7 @@ export function buildDirectorPrompt(
   hasWhiteboardService = false,
   /** Set only when Native Children get fetch_url; `webFetch: null` omits the section. */
   childFetch?: { searchConfigured: boolean },
+  budget?: { maxAgentTurns: number; castingMode: import('@/lib/types/chat').PiCastingMode },
 ): string {
   const agentList = agents
     .map(
@@ -132,6 +133,18 @@ export function buildDirectorPrompt(
     'For `close_session.endReason`, use a short machine-readable phrase such as `user_goodbye`, `user_done`, `back_to_lesson`, or `lesson_complete`.',
     '',
     '# Routing Rules (mirror the old /api/chat director)',
+    ...(budget
+      ? [
+          'Prefer 1-2 classroom agents when useful. Stop once the classroom moment has run its natural course.',
+          `The runtime's classroom-agent budget is ${budget.maxAgentTurns} turns.`,
+          ...(budget.castingMode === 'persona'
+            ? [
+                'If a student speaks last, the teacher or teaching assistant may take one extra turn to clarify their idea.',
+              ]
+            : []),
+          'If the runtime reports that the budget is reached, finish with cue_user or close_session.',
+        ]
+      : []),
     isDiscussion
       ? `1. In discussion mode, the initiator${triggerAgentId ? ` ("${triggerAgentId}")` : ''} should speak first when appropriate. Then the teacher guides, and students/assistants may add distinct perspectives.`
       : "1. The teacher (role: teacher, highest priority) should usually speak first to address the user's question or topic.",
@@ -498,13 +511,38 @@ export function createVisibleSpeechDeltaSanitizer(): (delta: string) => string {
   };
 }
 
+function buildAddressedSection(addressed: boolean | undefined): string {
+  if (!addressed) return '';
+  return [
+    '',
+    '# The learner asked you directly',
+    'The learner put this to you by name: answer as yourself, at your own level. Being unsure or partly wrong is fine; do not pass the question on to someone else.',
+  ].join('\n');
+}
+
+/** The opener's own card line, so the moment starts with what the learner saw */
+function buildOpeningLineSection(openingLine: string | undefined): string {
+  if (!openingLine) return '';
+  return [
+    '',
+    '# Your opening line',
+    `You open this class moment. The learner already saw your line on a card: «${openingLine}»`,
+    'Say essentially that line, in your own voice; do not open a different topic.',
+    // An older course may word a teacher-opened card as a student would
+    "If the line reads as someone else's words (say, a student's question to the teacher), raise the same point the way you would in your own role instead of repeating it as written.",
+  ].join('\n');
+}
+
 export function buildChildTurnPrompt(
   instruction: string,
   role: string,
   evidence: { scene?: string; element?: string } = {},
+  context: { openingLine?: string; addressed?: boolean } = {},
 ): string {
   return [
     instruction,
+    buildAddressedSection(context.addressed),
+    buildOpeningLineSection(context.openingLine),
     evidence.scene
       ? [
           '',
@@ -533,9 +571,12 @@ export function buildNativeChildTurnPrompt(
     element?: string;
     spotlightElementIds?: readonly string[];
   } = {},
+  context: { openingLine?: string; addressed?: boolean } = {},
 ): string {
   return [
     instruction,
+    buildAddressedSection(context.addressed),
+    buildOpeningLineSection(context.openingLine),
     evidence.scene
       ? [
           '',
@@ -590,38 +631,182 @@ export function buildUserPrompt(
     .join('\n');
 }
 
+/** The longest name (or role) a prompt shows, in characters */
+const PROMPT_NAME_MAX_CHARS = 40;
+
+/**
+ * A name as the prompts may show it: on one line, without the quote marks
+ * and angle brackets that would close a quoted field or a persona block, and
+ * cut to PROMPT_NAME_MAX_CHARS. A shared course's agent name is someone
+ * else's text; a newline and a fake heading in it must stay a name.
+ */
+function toPromptName(name: string): string {
+  const flat = name
+    .replace(/[\s\u2028\u2029]+/g, ' ')
+    .replace(/["`<>«»“”‹›]/g, '')
+    .trim();
+  const chars = Array.from(flat);
+  return chars.length > PROMPT_NAME_MAX_CHARS
+    ? `${chars.slice(0, PROMPT_NAME_MAX_CHARS - 1).join('')}…`
+    : flat;
+}
+
+export interface HistoryView {
+  /**
+   * The agent this history is for: only its own lines stay its own
+   * (assistant) turns, and everyone else's become a labelled transcript.
+   * Absent: the director, who sees every agent line as an assistant turn
+   * prefixed with its speaker.
+   */
+  viewerAgentId?: string;
+  /** The classroom agents, to name each speaker and give their place in class */
+  agents?: readonly Pick<AgentConfig, 'id' | 'name' | 'role'>[];
+  /** The learner's nickname, when known (labels the learner's lines in an agent's view) */
+  learnerName?: string;
+}
+
+interface HistorySpeaker {
+  agentId?: string;
+  name?: string;
+  role?: string;
+}
+
+const HISTORY_TRANSCRIPT_HEADER =
+  "[What others in class said, in order. Only lines labelled as the learner are the learner's own words.]";
+
+/**
+ * Who spoke an assistant message. A message from an agent outside the roster
+ * that was sent as the teacher (a lecture bubble) belongs to this class's
+ * teacher, so it is never labelled with a stranger's name.
+ */
+function resolveHistorySpeaker(
+  message: StatelessChatRequest['messages'][number],
+  agents: readonly Pick<AgentConfig, 'id' | 'name' | 'role'>[],
+): HistorySpeaker {
+  const metadata = message.metadata;
+  const agent = metadata?.agentId
+    ? agents.find((candidate) => candidate.id === metadata.agentId)
+    : undefined;
+  if (agent) return { agentId: agent.id, name: agent.name, role: agent.role };
+  if (metadata?.originalRole === 'teacher') {
+    const teacher = agents.find((candidate) => candidate.role === 'teacher');
+    if (teacher) return { agentId: teacher.id, name: teacher.name, role: teacher.role };
+  }
+  return {
+    agentId: metadata?.agentId,
+    name: metadata?.senderName ? toPromptName(metadata.senderName) || undefined : undefined,
+  };
+}
+
+/** "林老师 (teacher)"; a fellow student is a classmate to a student */
+function formatSpeakerLabel(speaker: HistorySpeaker, viewerRole?: string): string | undefined {
+  if (!speaker.name) return undefined;
+  const roleWord =
+    speaker.role === 'teacher'
+      ? 'teacher'
+      : speaker.role === 'assistant'
+        ? 'teaching assistant'
+        : speaker.role === 'student'
+          ? viewerRole === 'student'
+            ? 'classmate'
+            : 'student'
+          : undefined;
+  return roleWord ? `${speaker.name} (${roleWord})` : speaker.name;
+}
+
+function historyUserMessage(text: string): AgentMessage {
+  return { role: 'user', content: text, timestamp: Date.now() };
+}
+
+function historyAssistantMessage(text: string): AgentMessage {
+  return {
+    role: 'assistant',
+    content: [{ type: 'text', text }],
+    api: 'unknown',
+    provider: 'unknown',
+    model: 'history',
+    usage: {
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+    stopReason: 'stop',
+    timestamp: Date.now(),
+  };
+}
+
+/**
+ * The UI conversation as Pi history, seen by one viewer. An agent only ever
+ * owns its own lines: the teacher's explanation is not something a student
+ * "said". In an agent's view, consecutive lines by others merge into one
+ * labelled user message, so user and assistant turns strictly alternate.
+ */
 export function toHistoryMessages(
   messages: StatelessChatRequest['messages'],
   maxMessages: number | null = 12,
+  view: HistoryView = {},
 ): AgentMessage[] {
   const selectedMessages = maxMessages === null ? messages : messages.slice(-maxMessages);
-  return selectedMessages
-    .map((message): AgentMessage | null => {
-      const text = extractMessageText(message).trim();
-      if (!text) return null;
-      if (message.role === 'user') return { role: 'user', content: text, timestamp: Date.now() };
-      if (message.role === 'assistant') {
-        return {
-          role: 'assistant',
-          content: [{ type: 'text', text }],
-          api: 'unknown',
-          provider: 'unknown',
-          model: 'history',
-          usage: {
-            input: 0,
-            output: 0,
-            cacheRead: 0,
-            cacheWrite: 0,
-            totalTokens: 0,
-            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-          },
-          stopReason: 'stop',
-          timestamp: Date.now(),
-        };
+  const agents = view.agents ?? [];
+
+  if (view.viewerAgentId === undefined) {
+    return selectedMessages
+      .map((message): AgentMessage | null => {
+        const text = extractMessageText(message).trim();
+        if (!text) return null;
+        if (message.role === 'user') return historyUserMessage(text);
+        if (message.role === 'assistant') {
+          const label = formatSpeakerLabel(resolveHistorySpeaker(message, agents));
+          return historyAssistantMessage(label ? `${label}: ${text}` : text);
+        }
+        return null;
+      })
+      .filter((message): message is AgentMessage => Boolean(message));
+  }
+
+  const viewerRole = agents.find((agent) => agent.id === view.viewerAgentId)?.role;
+  const learnerLabel = view.learnerName?.trim()
+    ? `${view.learnerName.trim()} (the learner)`
+    : 'The learner';
+  const history: AgentMessage[] = [];
+  let transcript: string[] = [];
+  let ownLines: string[] = [];
+  const flushTranscript = () => {
+    if (transcript.length === 0) return;
+    history.push(historyUserMessage([HISTORY_TRANSCRIPT_HEADER, ...transcript].join('\n')));
+    transcript = [];
+  };
+  const flushOwnLines = () => {
+    if (ownLines.length === 0) return;
+    history.push(historyAssistantMessage(ownLines.join('\n')));
+    ownLines = [];
+  };
+
+  for (const message of selectedMessages) {
+    const text = extractMessageText(message).trim();
+    if (!text) continue;
+    if (message.role === 'user') {
+      flushOwnLines();
+      transcript.push(`${learnerLabel}: ${text}`);
+    } else if (message.role === 'assistant') {
+      const speaker = resolveHistorySpeaker(message, agents);
+      if (speaker.agentId === view.viewerAgentId) {
+        flushTranscript();
+        ownLines.push(text);
+      } else {
+        flushOwnLines();
+        transcript.push(
+          `${formatSpeakerLabel(speaker, viewerRole) ?? 'Another participant'}: ${text}`,
+        );
       }
-      return null;
-    })
-    .filter((message): message is AgentMessage => Boolean(message));
+    }
+  }
+  flushOwnLines();
+  flushTranscript();
+  return history;
 }
 
 export function getLatestLearnerText(

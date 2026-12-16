@@ -283,3 +283,36 @@ export {
   type AgentSessionMaterialTableNames,
   type PgAgentSessionMaterialStoreOptions,
 } from './material/pg.js';
+
+export {
+  BILLING_LEDGER_KINDS,
+  BILLING_RESERVATION_STATUSES,
+  BillingError,
+  isBillingAccountId,
+  isBillingAmount,
+  isBillingIdempotencyKey,
+  isBillingReservationId,
+  type BillingErrorCode,
+  type BillingLedgerEntry,
+  type BillingLedgerKind,
+  type BillingReservation,
+  type BillingReservationStatus,
+  type BillingReservationWallet,
+  type BillingStore,
+  type BillingWallet,
+  type CaptureReservationResult,
+  type GrantCreditsInput,
+  type GrantCreditsResult,
+  type ListBillingLedgerOptions,
+  type ListBillingReservationsOptions,
+  type ReleaseReservationResult,
+  type ReserveCreditsInput,
+  type ReserveCreditsResult,
+} from './billing/types.js';
+export {
+  BILLING_PG_MIGRATIONS,
+  BILLING_PG_SCHEMA,
+  PgBillingStore,
+  ensureBillingSchema,
+  type PgBillingStoreOptions,
+} from './billing/pg.js';

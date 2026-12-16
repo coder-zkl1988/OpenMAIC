@@ -27,6 +27,7 @@ import { startOwnerMaterialExtractions } from '@/lib/persistence/owner-materials
 import { withSchemaBootstrapLock } from '@/lib/persistence/schema-bootstrap-lock';
 import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
 import { notifyDurableAgentEvent } from '@/lib/server/agent-runtime/event-notify-bus';
+import { settleGenerationRunCredits } from '@/lib/server/billing/service';
 import { reportGenerationRunEvent } from '@/lib/server/generation-run-hooks/runtime';
 import type { GenerationRunAttributes } from '@/lib/server/generation-run-hooks/types';
 import type { SceneOutline } from '@/lib/types/generation';
@@ -519,6 +520,14 @@ export interface CreateRunOptions {
    * attributes to store with the run, or throws to refuse it.
    */
   authorize?: (tx: Queryable, runId: string) => Promise<GenerationRunAttributes | undefined>;
+  /**
+   * Billing's hold of the run's fixed credits, asked after the row is
+   * written, on the create transaction: the third argument is the run
+   * owner's canonical owner (the end of its `owner_merges` chain), the
+   * account a wallet belongs to. A throw rolls the run back with it, so a
+   * start that cannot be paid for creates nothing.
+   */
+  reserveCredits?: (tx: Queryable, runId: string, canonicalOwnerId: string) => Promise<void>;
 }
 
 /** The owner already has as many runs waiting for outline confirmation as allowed. */
@@ -605,6 +614,9 @@ export async function createGenerationRun(
         attributes === undefined ? null : encodeJson(attributes, 'run attributes'),
       ],
     );
+    // The billing hold lands in the create transaction, after the row it is
+    // recorded against: refused credits roll the run back with it.
+    if (options.reserveCredits) await options.reserveCredits(tx, id, owner);
     await insertEvents(tx, id, [{ type: 'state', data: { state: 'preparing', step: null } }]);
     await notifyOwner(tx, ownerId);
     const row = await tx.query<RunRow>(`SELECT ${RUN_COLUMNS} FROM generation_runs WHERE id = $1`, [
@@ -1084,6 +1096,13 @@ export async function commitGenerationRunIn(
   let row = await applyPatch(tx, lease.runId, commit.patch ?? {}, {
     resetTakeovers: checkpoints.length > 0,
   });
+  // A terminal transition settles the run's credits inside the fenced commit
+  // itself (never via `onRunEvent`, which is best effort): a completed run
+  // captures the hold its start reserved, an ended one releases what is
+  // still held.
+  if (commit.patch?.state === 'completed' || commit.patch?.state === 'ended') {
+    await settleGenerationRunCredits(tx, lease.runId, commit.patch.state);
+  }
   const events = [...(commit.events ?? [])];
   if (commit.patch?.outlineAutoConfirm && row.outline_auto_confirm_at) {
     events.push({
@@ -1257,6 +1276,10 @@ async function endRunIn(
       WHERE id = $1 RETURNING ${RUN_COLUMNS}`,
     [runId],
   );
+  // The end is terminal for the run's credits too: release the hold its start
+  // reserved, on the same fenced transaction (an explicit discard or a
+  // deleted course never keeps a hold; one already captured stays captured).
+  await settleGenerationRunCredits(tx, runId, 'ended');
   const events: NewGenerationRunEvent[] = [
     { type: 'ended', data },
     { type: 'state', data: { state: 'ended', step: null } },
@@ -1266,6 +1289,103 @@ async function endRunIn(
   await setRunPendingAssetDeadlineIn(tx, 'r.id = $1', [runId], 'now()');
   await notifyOwner(tx, ownerId);
   return { seq, run: storedRun(updated.rows[0]!), events };
+}
+
+/**
+ * Reap expired generation holds. The run row is locked before its reservation
+ * is settled, which fences a worker still executing the run: ending it clears
+ * the lease and increments its generation in the same transaction that
+ * releases the hold, so a stale worker cannot later capture it.
+ *
+ * Completed and ended rows are defensive cases. A completed row with a held
+ * reservation is captured rather than refunded; an ended row releases it.
+ * Under normal terminal transitions neither case can occur because settlement
+ * is part of the same transaction as the state change.
+ */
+export async function reapExpiredGenerationRunReservations(limit = 100): Promise<number> {
+  if (!Number.isSafeInteger(limit) || limit < 1) {
+    throw new Error(
+      `expired generation reservation limit must be a positive integer, got ${limit}`,
+    );
+  }
+  const { withTransaction } = await provider();
+  const ended: EndedGenerationRun[] = [];
+  let processed = 0;
+
+  while (processed < limit) {
+    const result = await withTransaction(async (tx) => {
+      // Billing is provisioned lazily. A runner can call the reaper before the
+      // first billed start, when these tables do not exist yet.
+      const present = await tx.query<{
+        generation_run_credits: string | null;
+        billing_reservations: string | null;
+      }>(
+        `SELECT to_regclass('generation_run_credits')::text AS generation_run_credits,
+                to_regclass('billing_reservations')::text AS billing_reservations`,
+      );
+      if (!present.rows[0]?.generation_run_credits || !present.rows[0]?.billing_reservations) {
+        return null;
+      }
+
+      // Lock the run first: terminal commits and course deletion use the same
+      // order. The reservation is re-read and locked below so a concurrent
+      // terminal transition cannot make this decision from a stale snapshot.
+      const candidate = await tx.query<{
+        id: string;
+        owner_id: string;
+        state: GenerationRunState;
+        stage_id: string | null;
+      }>(
+        `SELECT r.id, r.owner_id, r.state, r.stage_id
+           FROM generation_runs r
+           JOIN generation_run_credits c ON c.run_id = r.id
+           JOIN billing_reservations b ON b.id = c.reservation_id
+          WHERE b.status = 'held' AND b.expires_at IS NOT NULL AND b.expires_at <= now()
+          ORDER BY b.expires_at, r.id
+          LIMIT 1
+          FOR UPDATE OF r SKIP LOCKED`,
+      );
+      const run = candidate.rows[0];
+      if (!run) return null;
+
+      const reservation = await tx.query<{ status: string; expires_at: Date | string }>(
+        `SELECT b.status, b.expires_at
+           FROM billing_reservations b
+           JOIN generation_run_credits c ON c.reservation_id = b.id
+          WHERE c.run_id = $1 AND b.status = 'held'
+            AND b.expires_at IS NOT NULL AND b.expires_at <= now()
+          FOR UPDATE OF b`,
+        [run.id],
+      );
+      if (reservation.rows.length === 0) {
+        // A terminal transition won the race after the candidate snapshot.
+        // Start a fresh transaction for the next expired hold.
+        return { skipped: true as const };
+      }
+
+      if (run.state === 'completed') {
+        await settleGenerationRunCredits(tx, run.id, 'completed');
+        return { settled: true as const };
+      }
+      if (run.state === 'ended') {
+        await settleGenerationRunCredits(tx, run.id, 'ended');
+        return { settled: true as const };
+      }
+
+      const { seq: _seq, ...endedRun } = await endRunIn(tx, run.id, run.owner_id, {
+        stageId: run.stage_id,
+      });
+      return { ended: endedRun };
+    });
+
+    if (!result) break;
+    if ('skipped' in result) continue;
+    processed += 1;
+    if ('ended' in result && result.ended) ended.push(result.ended);
+  }
+
+  if (ended.length > 0) reportEndedGenerationRuns(ended);
+  return processed;
 }
 
 /**

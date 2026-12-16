@@ -36,6 +36,7 @@ import {
   type ModelMessage,
   type ToolSet,
 } from 'ai';
+import { applyPromptCaching } from '@/lib/ai/prompt-cache';
 import { streamLLM } from '@/lib/ai/llm';
 import { mapStreamPart, readStreamDelta } from '@/lib/ai/stream-parts';
 import { preservesReasoningForModel } from '@/lib/ai/providers';
@@ -178,6 +179,19 @@ export interface CallLlmStreamFnOptions {
   source?: string;
   /** Optional abort signal forwarded to the underlying streamLLM call. */
   abortSignal?: AbortSignal;
+  /**
+   * Marker that splits the system prompt into segments, from the most stable
+   * to the most volatile. It is always removed before the call; with
+   * `promptCaching` the segments become separately cacheable system blocks.
+   */
+  systemPromptSegmentBreak?: string;
+  /**
+   * Anthropic prompt caching, for Claude models only: every system segment
+   * but the last, and the newest message, become cache breakpoints, so a
+   * multi-step loop re-reads its growing prefix instead of paying for it on
+   * every step. Other providers are unaffected.
+   */
+  promptCaching?: boolean;
 }
 
 /**
@@ -476,18 +490,23 @@ async function pump(
         ? Math.min(opts.maxOutputTokens, requestedMaxTokens)
         : (requestedMaxTokens ?? opts.maxOutputTokens);
     armIdleTimer();
+    const prompt = applyPromptCaching(
+      context.systemPrompt,
+      [
+        ...toModelMessages(context.messages, {
+          includeReasoning: replaysReasoning,
+          includeToolImages: opts.supportsToolImages,
+          includeUserImages: opts.includeUserImages,
+        }),
+        ...(requestStateTail(context) ? [hostStateTailMessage(requestStateTail(context))] : []),
+      ],
+      opts,
+    );
     const result = await streamLLM(
       {
         model: opts.languageModel,
-        system: context.systemPrompt,
-        messages: [
-          ...toModelMessages(context.messages, {
-            includeReasoning: replaysReasoning,
-            includeToolImages: opts.supportsToolImages,
-            includeUserImages: opts.includeUserImages,
-          }),
-          ...(requestStateTail(context) ? [hostStateTailMessage(requestStateTail(context))] : []),
-        ],
+        system: prompt.system,
+        messages: prompt.messages,
         tools: toAiTools(context.tools ?? []),
         toolChoice: 'auto',
         // pi's loop owns multi-step; one LLM turn per streamFn call.

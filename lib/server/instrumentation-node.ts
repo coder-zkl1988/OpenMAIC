@@ -416,6 +416,16 @@ async function validateBootConfiguration(): Promise<void> {
   //
   // A registration that throws stops the process too, reported as a startup
   // failure with its stack (it is host code, not a setting).
+  // Account authentication is opt-in while its provider configuration and
+  // routes are being rolled out. When enabled, register it before the identity
+  // validator so invalid account cookies cannot fall through to anonymous work.
+  const { isAccountAuthEnabled } = await import('@/lib/server/account-auth/config');
+  if (isAccountAuthEnabled()) {
+    const { configureOwnerAuthentication } = await import('@/lib/server/identity');
+    const { accountSessionAuthMethod } = await import('@/lib/server/account-auth/owner-method');
+    configureOwnerAuthentication({ methods: [accountSessionAuthMethod] });
+  }
+
   const { validateOwnerIdentityConfiguration } = await import('@/lib/server/identity/registry');
   runConfigurationCheck(validateOwnerIdentityConfiguration);
 
