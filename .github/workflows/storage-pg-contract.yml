@@ -116,6 +116,8 @@ jobs:
             tests/legacy-browser-import/import-routes.pg.test.ts \
             tests/server/classroom-persistence.pg.test.ts \
             tests/server/generate-classroom-api.pg.test.ts \
+            tests/server/billing/service.pg.test.ts \
+            tests/server/generation-run-billing.pg.test.ts \
             tests/server/generation-runs.pg.test.ts \
             tests/server/generation-run-hooks.pg.test.ts \
             tests/server/render-queue.pg.test.ts \
