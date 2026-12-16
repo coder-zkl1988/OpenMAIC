@@ -317,7 +317,7 @@
     },
     "badge": {
       "qa": "Q&A",
-      "discussion": "DEB",
+      "discussion": "Debate",
       "aside": "Asistente",
       "lecture": "CLASE",
       "asideClassmate": "Charla en voz baja"
@@ -912,7 +912,7 @@
       "count": "{{count}} integrantes",
       "editHint": "Haz clic en un integrante para editar",
       "personaLabel": "Persona",
-      "personaPlaceholder": "Describe la personalidad, el estilo de enseñanza y las tareas del rol...",
+      "personaPlaceholder": "Describe a esta persona: su carácter, cómo habla, qué sabe ya y qué no, cuándo interviene.",
       "noPersona": "Sin persona todavía",
       "unnamed": "Sin título",
       "teacherBadge": "Principal",
@@ -920,7 +920,29 @@
       "moveDown": "Mover abajo",
       "removeFromClass": "Quitar del aula",
       "aiClassmates": "Compañeros de IA · {{count}}",
-      "addRole": "Agregar rol"
+      "addRole": "Agregar rol",
+      "upgrade": {
+        "action": "Reescribir como personas reales",
+        "actionHint": "Reescribe cada descripción como una persona creíble: carácter, forma de hablar, lo que sabe. Verás cada cambio antes de aplicarlo.",
+        "loading": "Reescribiendo las descripciones…",
+        "previewTitle": "Vista previa de las nuevas descripciones",
+        "previewHint": "Solo cambian las descripciones; nombres, avatares y voces se mantienen. Puedes deshacerlo después.",
+        "now": "Ahora",
+        "rewritten": "Reescrito",
+        "apply": "Aplicar",
+        "failed": "No se pudieron reescribir las descripciones. Inténtalo de nuevo.",
+        "invalid": "Esta lista no se puede reescribir. Comprueba que todos tengan nombre y rol."
+      },
+      "impact": {
+        "title": "Dónde usa el guion del curso a este miembro",
+        "moments": "Momentos de clase que abre {{name}}: {{count}}",
+        "mentions": "Líneas que mencionan a {{name}}: {{count}}. La narración y la voz ya generadas no cambiarán.",
+        "handToTeacher": "Que los abra el profesor",
+        "dropMoments": "Eliminar también esos momentos",
+        "removeAnyway": "Quitar de todos modos",
+        "renameMentions": "Líneas que todavía dicen «{{name}}»: {{count}}. La narración y la voz ya generadas conservan el nombre anterior.",
+        "renameAnyway": "Cambiar el nombre de todos modos"
+      }
     },
     "elementRef": {
       "remove": "移除引用 {{label}}",
@@ -931,13 +953,14 @@
     "dock": {
       "elementRefHint": "Referencias de elementos: elige elementos para enviar con tu próximo mensaje",
       "globalTools": "Herramientas globales"
-    }
+    },
+    "proMode": "Pro"
   },
   "whiteboard": {
     "title": "Pizarrón interactivo",
     "open": "Abrir pizarrón",
     "clear": "Limpiar pizarrón",
-    "minimize": "Minimizar pizarrón",
+    "minimize": "Volver a las diapositivas",
     "ready": "El pizarrón está listo",
     "readyHint": "Los elementos aparecerán aquí cuando la IA los agregue",
     "clearSuccess": "El pizarrón se limpió correctamente",
@@ -1331,7 +1354,8 @@
     "materialUploadFailed": "No se pudo subir {{name}}. Inténtalo de nuevo.",
     "materialTooLarge": "{{name}} es demasiado grande: un material puede medir como máximo {{size}}.",
     "courseMaterialDocumentLimit": "Documentos e imágenes: hasta {{size}} por archivo",
-    "courseMaterialBundleLimit": "Hasta {{count}} archivos por curso, {{size}} en total"
+    "courseMaterialBundleLimit": "Hasta {{count}} archivos por curso, {{size}} en total",
+    "requirementLabel": "Qué quieres aprender"
   },
   "generation": {
     "qwenCloneNewGenerationHint": "Esta voz guardada debe clonarse de nuevo. Sube un audio de referencia adecuado en la configuración de voz, selecciona la nueva voz e inicia una nueva generación. Reintentar esta generación pausada conserva la voz original.",
@@ -1505,10 +1529,10 @@
     "agentNames": {
       "default-1": "Maestro IA",
       "default-2": "Asistente IA",
-      "default-3": "Payaso del salón",
+      "default-3": "Payasa del salón",
       "default-4": "Mente curiosa",
       "default-5": "Tomador de apuntes",
-      "default-6": "Pensador profundo"
+      "default-6": "Pensadora profunda"
     },
     "agentRoles": {
       "teacher": "Maestro",
@@ -1516,12 +1540,12 @@
       "student": "Estudiante"
     },
     "agentDescriptions": {
-      "default-1": "Maestro titular con explicaciones claras y estructuradas",
-      "default-2": "Apoya el aprendizaje y ayuda a aclarar los puntos clave",
-      "default-3": "Aporta humor y energía al salón de clases",
-      "default-4": "Siempre con curiosidad, le encanta preguntar por qué y cómo",
-      "default-5": "Registra y organiza con esmero los apuntes de la clase",
-      "default-6": "Piensa a fondo y explora la esencia de los temas"
+      "default-1": "Profesor sereno y cálido que explica paso a paso y pone a la clase a adivinar",
+      "default-2": "Asistente amable que te da una pista cuando te atoras",
+      "default-3": "Bromista animada que suelta su primera idea",
+      "default-4": "Estudiante entusiasta que siempre pregunta por qué",
+      "default-5": "Tomador de notas cuidadoso que revisa cada paso",
+      "default-6": "Pensadora callada que pregunta «¿y si…?»"
     },
     "close": "Cerrar",
     "providerNames": {
@@ -3037,7 +3061,9 @@
     "avatarHint": "Tu avatar aparecerá en las discusiones y chats del aula",
     "fileTooLarge": "La imagen es demasiado grande; elige una de menos de 5 MB",
     "invalidFileType": "Selecciona un archivo de imagen",
-    "editTooltip": "Haz clic para editar tu perfil"
+    "editTooltip": "Haz clic para editar tu perfil",
+    "avatarOption": "Avatar {{n}}",
+    "edit": "Editar perfil"
   },
   "media": {
     "imageCapability": "Generación de imágenes",
@@ -4146,5 +4172,11 @@
     "orderPaid": "Pagado",
     "orderFailed": "Fallido",
     "orderPending": "Pendiente"
+  },
+  "quizReview": {
+    "topic": "Repasemos las que fallaste: {{questions}}",
+    "question": "P{{n}} «{{text}}»",
+    "separator": "; ",
+    "more": " y {{count}} más"
   }
 }

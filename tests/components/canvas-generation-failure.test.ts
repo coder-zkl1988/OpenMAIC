@@ -2,7 +2,7 @@
 
 import { act, createElement, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CanvasArea } from '@/components/canvas/canvas-area';
 
@@ -15,23 +15,31 @@ vi.mock('@/lib/hooks/use-i18n', () => ({
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root | undefined;
+beforeEach(() => {
+  // The local stage shell measures itself with a ResizeObserver, which jsdom lacks.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
 afterEach(() => {
   if (root) act(() => root!.unmount());
   root = undefined;
   document.body.replaceChildren();
+  vi.unstubAllGlobals();
 });
 
 const pending: ComponentProps<typeof CanvasArea> = {
   currentScene: null,
   mode: 'playback',
-  currentSceneIndex: 1,
-  scenesCount: 2,
   engineState: 'idle',
   whiteboardOpen: false,
-  hideToolbar: true,
+  pageNumber: 2,
   isPendingScene: true,
-  onPrevSlide: () => {},
-  onNextSlide: () => {},
   onPlayPause: () => {},
   onWhiteboardClose: () => {},
 };

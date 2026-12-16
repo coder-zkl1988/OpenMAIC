@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Sparkles, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/lib/hooks/use-i18n';
+import { personaIntro } from '@/lib/classroom/classmate-intro';
 import { AgentRevealCard } from './agent-reveal-card';
 
 interface AgentRevealModalProps {
@@ -119,9 +120,11 @@ export function AgentRevealModal({ agents, open, onClose, onAllRevealed }: Agent
           {/* Cards */}
           <div className="flex flex-wrap items-stretch justify-center gap-4 px-4 md:gap-5">
             {agents.map((agent, index) => (
+              // Who they are — the persona's opening only: its level and
+              // misconceptions are for the model, not a spoiler (I24)
               <AgentRevealCard
                 key={agent.id}
-                agent={agent}
+                agent={{ ...agent, persona: personaIntro(agent.persona) }}
                 index={index}
                 isRevealed={index < revealedCount}
                 flipsComplete={flipsComplete}

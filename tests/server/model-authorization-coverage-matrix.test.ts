@@ -149,6 +149,13 @@ vi.mock('@/lib/server/agent-runtime/skills', () => ({
   inferSkillIdFromPrompt: async () => undefined,
 }));
 vi.mock('@/lib/server/usage-storage', () => ({ recordGenerationUsage: async () => {} }));
+vi.mock('@/lib/server/generation/steps/persona-upgrade', async (original) => ({
+  ...(await original<typeof import('@/lib/server/generation/steps/persona-upgrade')>()),
+  upgradePersonas: async () => {
+    mocks.upstream();
+    return [];
+  },
+}));
 vi.mock('@/lib/server/ssrf-guard', async (original) => ({
   ...(await original<typeof import('@/lib/server/ssrf-guard')>()),
   validateClientBaseUrl: async () => null,
@@ -285,6 +292,21 @@ const ROUTES: RouteCase[] = [
     invoke: async (m) =>
       (await import('@/app/api/verify-video-provider/route')).POST(
         request('/api/verify-video-provider', { provider: 'seedance', model: m }),
+      ),
+  },
+  {
+    path: 'generate/persona-upgrade',
+    invoke: async (m) =>
+      (await import('@/app/api/generate/persona-upgrade/route')).POST(
+        request(
+          '/api/generate/persona-upgrade',
+          {
+            stage: { name: 'Photosynthesis' },
+            agents: [{ id: 'teacher', name: 'Teacher', role: 'teacher', persona: 'Teach' }],
+            targetAgentIds: ['teacher'],
+          },
+          { 'x-model': `openai:${m}` },
+        ),
       ),
   },
   {

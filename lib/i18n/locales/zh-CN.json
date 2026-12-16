@@ -912,7 +912,7 @@
       "count": "{{count}} 位",
       "editHint": "点击一位展开编辑",
       "personaLabel": "人设描述",
-      "personaPlaceholder": "描述角色的性格、教学风格与任务…",
+      "personaPlaceholder": "描述这个人：性格、说话方式、已经懂什么和还不懂什么、什么时候会开口。",
       "noPersona": "暂无人设",
       "unnamed": "未命名",
       "teacherBadge": "主讲",
@@ -920,7 +920,29 @@
       "moveDown": "下移",
       "removeFromClass": "移出课堂",
       "aiClassmates": "AI 同学 · {{count}}",
-      "addRole": "添加角色"
+      "addRole": "添加角色",
+      "upgrade": {
+        "action": "把同学写成真实的人",
+        "actionHint": "把每个人设改写成可信的人：性格、说话方式、懂什么。每处改动都先预览再应用。",
+        "loading": "正在改写人设…",
+        "previewTitle": "预览新的人设",
+        "previewHint": "只改人设，名字、头像和声音不变；应用后可以撤销。",
+        "now": "现在",
+        "rewritten": "改写后",
+        "apply": "应用",
+        "failed": "人设改写失败，请重试。",
+        "invalid": "这份名单无法改写，请检查每个人都有名字和角色。"
+      },
+      "impact": {
+        "title": "课程脚本里对此成员的引用",
+        "moments": "由{{name}}开场的课堂时刻：{{count}} 个",
+        "mentions": "提到{{name}}的旁白或开场白：{{count}} 句。已生成的旁白和配音不会跟着改。",
+        "handToTeacher": "改由老师开场",
+        "dropMoments": "连同这些时刻一起删除",
+        "removeAnyway": "仍然移出",
+        "renameMentions": "仍在使用“{{name}}”的旁白或开场白：{{count}} 句。已生成的旁白和配音会保留旧名字。",
+        "renameAnyway": "仍然改名"
+      }
     },
     "elementRef": {
       "remove": "移除引用 {{label}}",
@@ -931,13 +953,14 @@
     "dock": {
       "elementRefHint": "元素引用 —— 选中元素随下一条消息发给 Agent",
       "globalTools": "全局工具"
-    }
+    },
+    "proMode": "专业模式"
   },
   "whiteboard": {
     "title": "互动白板",
     "open": "打开白板",
     "clear": "清空白板",
-    "minimize": "最小化白板",
+    "minimize": "返回课件",
     "ready": "白板已就绪",
     "readyHint": "AI 添加元素后将在此显示",
     "clearSuccess": "白板已清空",
@@ -1331,7 +1354,8 @@
     "materialUploadFailed": "上传 {{name}} 失败，请重试。",
     "materialTooLarge": "{{name}} 超过了单个文件 {{size}} 的上限。",
     "courseMaterialDocumentLimit": "文档和图片：每个文件不超过 {{size}}",
-    "courseMaterialBundleLimit": "每节课最多 {{count}} 个文件，总共不超过 {{size}}"
+    "courseMaterialBundleLimit": "每节课最多 {{count}} 个文件，总共不超过 {{size}}",
+    "requirementLabel": "学习需求"
   },
   "generation": {
     "qwenCloneNewGenerationHint": "此已保存音色需要重新克隆。请在音色设置中上传合适的参考音频，选择新音色后重新发起生成。重试此暂停任务仍会使用原音色。",
@@ -1516,12 +1540,12 @@
       "student": "学生"
     },
     "agentDescriptions": {
-      "default-1": "主讲教师，清晰有条理地讲解知识",
-      "default-2": "辅助讲解，帮助同学理解重点",
-      "default-3": "活跃气氛，用幽默让课堂更有趣",
-      "default-4": "充满好奇心，总爱追问为什么",
-      "default-5": "认真记录，整理课堂重点笔记",
-      "default-6": "深入思考，喜欢探讨问题本质"
+      "default-1": "沉稳温和的老师，一步步讲，常让大家先猜一猜",
+      "default-2": "热心的助教，你卡住时递上一个提示",
+      "default-3": "活泼爱逗乐，常抢先说出第一个想法",
+      "default-4": "好奇心强，总爱问为什么",
+      "default-5": "细心的笔记员，每一步都要核对清楚",
+      "default-6": "安静的思考者，常问“如果……会怎样”"
     },
     "close": "关闭",
     "providerNames": {
@@ -3037,7 +3061,9 @@
     "avatarHint": "你的头像将显示在课堂讨论和对话中",
     "fileTooLarge": "图片过大，请选择小于 5MB 的图片",
     "invalidFileType": "请选择图片文件",
-    "editTooltip": "点击编辑个人资料"
+    "editTooltip": "点击编辑个人资料",
+    "avatarOption": "头像 {{n}}",
+    "edit": "编辑个人资料"
   },
   "media": {
     "imageCapability": "图像生成",
@@ -4146,5 +4172,11 @@
     "orderPaid": "已支付",
     "orderFailed": "未完成",
     "orderPending": "待支付"
+  },
+  "quizReview": {
+    "topic": "一起看看没做对的题：{{questions}}",
+    "question": "第 {{n}} 题「{{text}}」",
+    "separator": "、",
+    "more": "，还有 {{count}} 题"
   }
 }

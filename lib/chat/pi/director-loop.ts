@@ -48,6 +48,41 @@ function formatSceneEvidenceForDelegation(evidence: DirectorSceneEvidencePacket[
   return evidence.map((packet) => packet.content).join('\n\n');
 }
 
+/** How a turn that ended on a student's line was closed (for casting metrics) */
+function toSceneEvidenceMetadata(
+  packet: DirectorSceneEvidencePacket,
+): DirectorSceneEvidenceMetadata {
+  return {
+    sceneId: packet.details.sceneId,
+    title: packet.details.title,
+    sceneType: packet.details.sceneType,
+    order: packet.details.order,
+    revision: packet.details.revision,
+    source: packet.details.source,
+  };
+}
+
+type StudentLastWordEnd = 'cue_user' | 'close_session' | 'fallback_cue';
+
+/**
+ * The reminder the director gets once per turn when a student had the last
+ * word: a student's wrong or open idea should be taken up by the teacher or
+ * assistant, unless the student was asking the learner a question.
+ */
+function buildStudentLastWordNudge(
+  studentName: string,
+  tool: 'cue_user' | 'close_session',
+  prompt?: string,
+): string {
+  return [
+    `The last line of this turn came from ${studentName}, a student.`,
+    `If it may be wrong or leaves something open, call the teacher or teaching assistant to take it up first, in their own way.`,
+    tool === 'cue_user'
+      ? `If ${studentName} was asking the learner a question, call cue_user again${prompt ? '' : ' with that question as its prompt'}.`
+      : 'If the moment is really over, call close_session again.',
+  ].join(' ');
+}
+
 export async function runPiDirectorLoop(opts: {
   body: StatelessChatRequest;
   elementReference?: ResolvedElementReference;
@@ -91,6 +126,9 @@ export async function runPiDirectorLoop(opts: {
     throw new Error('maxNativeDelegations must be a positive safe integer');
   }
   const castingMode = opts.castingMode ?? getPiCastingMode();
+  const personaMechanics = castingMode === 'persona';
+  let studentLastWordNudged = false;
+  let studentLastWordEnd: StudentLastWordEnd | undefined;
   const asideToLecture = isAsideToLecture(opts.body);
   const maxAgentTurns = asideToLecture
     ? 1
@@ -173,13 +211,25 @@ export async function runPiDirectorLoop(opts: {
     const agent = opts.agentConfigs.find((candidate) => candidate.id === lastVisible.agentId);
     return agent?.role === 'student' ? lastVisible : undefined;
   };
+  const takeStudentLastWordNudge = (
+    tool: 'cue_user' | 'close_session',
+    prompt?: string,
+  ): string | undefined => {
+    if (!personaMechanics || teachingAgentFailedOrEmpty || studentLastWordNudged) return undefined;
+    const student = getStudentLastWord();
+    if (!student) return undefined;
+    studentLastWordNudged = true;
+    return buildStudentLastWordNudge(student.agentName, tool, prompt);
+  };
   const cueUser = async (
     data: Extract<StatelessEvent, { type: 'cue_user' }>['data'],
+    source: 'cue_user' | 'fallback_cue' = 'cue_user',
   ): Promise<boolean> => {
     if (userCued) return false;
     userCued = true;
-    terminal = 'cue_user';
+    terminal = source;
     cuePrompt = Boolean(data.prompt);
+    if (getStudentLastWord()) studentLastWordEnd = source;
     await send({ type: 'cue_user', data });
     return true;
   };
@@ -188,6 +238,7 @@ export async function runPiDirectorLoop(opts: {
     sessionClosed = true;
     terminal = 'close_session';
     endReason = data.endReason;
+    if (getStudentLastWord()) studentLastWordEnd = 'close_session';
     return true;
   };
 
@@ -285,24 +336,18 @@ export async function runPiDirectorLoop(opts: {
       requestStartCurrentScene,
       isUserCued: () => userCued,
       isSessionClosed: () => sessionClosed,
-      takeSceneEvidence: () => {
-        if (pendingSceneEvidence.size === 0) return undefined;
-        const packets = [...pendingSceneEvidence.values()];
-        pendingSceneEvidence.clear();
+      takeSceneEvidence: (accept) => {
+        const packets = [...pendingSceneEvidence.values()].filter(
+          (packet) => !accept || accept(toSceneEvidenceMetadata(packet)),
+        );
+        if (packets.length === 0) return undefined;
+        for (const packet of packets) pendingSceneEvidence.delete(packet.details.sceneId);
         return {
           content: formatSceneEvidenceForDelegation(packets),
-          metadata: packets.map(
-            (packet): DirectorSceneEvidenceMetadata => ({
-              sceneId: packet.details.sceneId,
-              title: packet.details.title,
-              sceneType: packet.details.sceneType,
-              order: packet.details.order,
-              revision: packet.details.revision,
-              source: packet.details.source,
-            }),
-          ),
+          metadata: packets.map(toSceneEvidenceMetadata),
         };
       },
+      peekSceneEvidence: () => [...pendingSceneEvidence.values()].map(toSceneEvidenceMetadata),
       elementReferenceEvidence,
     }),
     ...(opts.body.config.asideToLecture
@@ -311,6 +356,7 @@ export async function runPiDirectorLoop(opts: {
           buildCloseSessionTool({
             closeSession,
             canCloseSession: hasVisibleAgentTurn,
+            takeLastWordNudge: () => takeStudentLastWordNudge('close_session'),
             isUserCued: () => userCued,
           }),
         ]),
@@ -319,9 +365,11 @@ export async function runPiDirectorLoop(opts: {
       getLastAgentId: () => piAgentResponses.at(-1)?.agentId,
       // After a failed or empty teaching call the Director may hand the turn
       // back instead of re-calling an agent only to satisfy this check.
-      canCueUser: () =>
+      canCueUser: (prompt) =>
         (opts.body.config.asideToLecture ? hasVisibleAgentTurn() : hasTeachingSubstantiveTurn()) ||
-        teachingAgentFailedOrEmpty,
+        teachingAgentFailedOrEmpty ||
+        (personaMechanics && prompt !== undefined && Boolean(getStudentLastWord())),
+      takeLastWordNudge: (prompt) => takeStudentLastWordNudge('cue_user', prompt),
       cueUserSkipReason: 'no_substantive_teaching_turn',
       isSessionClosed: () => sessionClosed,
     }),
@@ -351,7 +399,7 @@ export async function runPiDirectorLoop(opts: {
     ),
     tools,
     allowedToolNames: new Set(tools.map((tool) => tool.name)),
-    history: toHistoryMessages(opts.body.messages, null),
+    history: toHistoryMessages(opts.body.messages, null, { agents: opts.agentConfigs }),
     transformContext:
       opts.childRuntimeMode === 'native'
         ? createDirectorTailStateTransform({
@@ -440,7 +488,9 @@ export async function runPiDirectorLoop(opts: {
     const directorEvidence = [opts.elementReference?.directorSummary, opts.interactiveStateNote]
       .filter(Boolean)
       .join('\n');
-    await director.prompt(buildUserPrompt(opts.body, directorEvidence || undefined));
+    await director.prompt(
+      buildUserPrompt(opts.body, directorEvidence || undefined, opts.agentConfigs),
+    );
     await director.waitForIdle();
     if (signal.aborted) return;
 
@@ -450,29 +500,31 @@ export async function runPiDirectorLoop(opts: {
     if (childProviderError !== undefined) throw childProviderError;
 
     if (!sessionClosed && !userCued && hasAgentContent()) {
-      await cueUser({ fromAgentId: piAgentResponses.at(-1)?.agentId });
-      terminal = 'fallback_cue';
+      await cueUser({ fromAgentId: piAgentResponses.at(-1)?.agentId }, 'fallback_cue');
     }
 
-    const lastStudent = getStudentLastWord();
     log.info(
-      'pi.casting',
-      buildCastingLog({
-        castingMode,
-        body: opts.body,
-        agents: opts.agentConfigs,
-        turns: piAgentResponses.map((summary, index) => ({ summary, meta: childTurnMetas[index] })),
-        terminal,
-        cuePrompt,
-        endReason,
-        studentLastWordNudged: false,
-        ...(lastStudent
-          ? { studentLastWordAgentId: lastStudent.agentId, studentLastWordEnd: terminal }
-          : {}),
-        toolTrace: directorToolTrace,
-        directorUsage: sumAssistantUsage(director.state.messages),
-      }),
+      `pi.casting ${JSON.stringify(
+        buildCastingLog({
+          castingMode,
+          body: opts.body,
+          agents: opts.agentConfigs,
+          turns: piAgentResponses.map((summary, index) => ({
+            summary,
+            meta: childTurnMetas[index],
+          })),
+          terminal,
+          cuePrompt,
+          endReason,
+          studentLastWordNudged,
+          studentLastWordEnd,
+          studentLastWordAgentId: getStudentLastWord()?.agentId,
+          toolTrace: directorToolTrace,
+          directorUsage: sumAssistantUsage(director.state?.messages),
+        }),
+      )}`,
     );
+
     await send({
       type: 'done',
       data: {

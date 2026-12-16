@@ -328,6 +328,8 @@ export interface SessionConfig {
   teacherMayCallOnLearner?: boolean;
   classMemory?: ClassMemory;
   classPresence?: ClassPresence;
+  discussionTopic?: string;
+  discussionPrompt?: string;
   triggerAgentId?: string; // For discussion: first agent to speak
   defaultAgentId?: string; // For QA: the responding agent
   /** A teaching-assistant answer shown while the lecture keeps playing. */
@@ -800,3 +802,36 @@ export type StatelessEvent =
         messageKey?: string;
       };
     };
+
+// ==================== Persona Upgrade (edit mode) ====================
+
+/** POST: rewrite chosen agents' personas as real people; nothing else changes */
+export const PERSONA_UPGRADE_PATH = '/api/generate/persona-upgrade';
+
+/** Request body of PERSONA_UPGRADE_PATH */
+export interface PersonaUpgradeRequest {
+  stage: {
+    /** At most 200 characters */
+    name: string;
+    /** At most 1000 characters */
+    description?: string;
+    /** The course's language directive (stage.languageDirective) */
+    languageDirective?: string;
+  };
+  /** In order, at most 40; title at most 160, description at most 400 characters */
+  sceneOutlines?: Array<{ title: string; description?: string }>;
+  /** The whole current roster, as context: 1..12 agents, unique ids, persona at most 4000 */
+  agents: Array<{ id: string; name: string; role: string; persona: string }>;
+  /** Whose persona to rewrite: 1..12 unique ids, all in agents */
+  targetAgentIds: string[];
+}
+
+/**
+ * Success body of PERSONA_UPGRADE_PATH (failures use the usual apiError body).
+ * Exactly one persona per targetAgentId, in that order; ids, names, roles,
+ * avatars and voices are untouched.
+ */
+export interface PersonaUpgradeResponse {
+  success: true;
+  personas: Array<{ id: string; persona: string }>;
+}

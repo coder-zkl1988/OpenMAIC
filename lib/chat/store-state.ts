@@ -1,3 +1,5 @@
+import type { LectureProgress } from '@/lib/types/chat';
+
 /** Store state snapshot sent with each classroom chat request */
 export interface AgentLoopStoreState {
   stage: unknown;
@@ -23,4 +25,9 @@ export interface AgentLoopStoreState {
       aiComment?: string;
     }>;
   };
+  /**
+   * How far the lecture has got on the current scene (Pi only): the teacher
+   * and assistant hear what was just said there. Absent when not known.
+   */
+  lectureProgress?: LectureProgress;
 }

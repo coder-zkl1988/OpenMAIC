@@ -1837,6 +1837,8 @@ async function executeSession(
       onProgress: teaching ? progress : undefined,
       source: 'agent-runtime',
       abortSignal: abort.signal,
+      // A multi-step loop re-reads its growing prefix (Claude on Anthropic only)
+      promptCaching: true,
     });
     let questionEmitted = false;
     const askUserTool = buildAskUserTool({

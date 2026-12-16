@@ -81,7 +81,7 @@ describe('classroom header edit entry', () => {
   it('stays the standalone edit switch without the workbench', () => {
     const html = render();
     expect(html).toContain('role="switch"');
-    expect(html).toContain('stage.editToggle');
+    expect(html).toContain('edit.proMode');
     expect(html).not.toContain('workbench-mode-learning');
     expect(html).not.toContain('classroom-open-in-workspace');
   });

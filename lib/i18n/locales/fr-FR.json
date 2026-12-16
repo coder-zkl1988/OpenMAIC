@@ -317,7 +317,7 @@
     },
     "badge": {
       "qa": "Q/R",
-      "discussion": "DISC",
+      "discussion": "Discussion",
       "aside": "Assistant",
       "lecture": "COURS",
       "asideClassmate": "Aparté"
@@ -912,7 +912,7 @@
       "count": "{{count}} membres",
       "editHint": "Cliquez sur un membre pour le modifier",
       "personaLabel": "Personnalité",
-      "personaPlaceholder": "Décrivez la personnalité du rôle, son style pédagogique et ses missions…",
+      "personaPlaceholder": "Décrivez cette personne : son caractère, sa façon de parler, ce qu’elle sait déjà et ce qu’elle ignore encore, quand elle prend la parole.",
       "noPersona": "Aucune personnalité définie",
       "unnamed": "Sans titre",
       "teacherBadge": "Principal",
@@ -920,7 +920,29 @@
       "moveDown": "Descendre",
       "removeFromClass": "Retirer de la classe",
       "aiClassmates": "Camarades IA · {{count}}",
-      "addRole": "Ajouter un rôle"
+      "addRole": "Ajouter un rôle",
+      "upgrade": {
+        "action": "Réécrire comme de vraies personnes",
+        "actionHint": "Réécrit chaque personnalité comme une personne crédible : caractère, façon de parler, connaissances. Vous voyez chaque changement avant de l’appliquer.",
+        "loading": "Réécriture des personnalités…",
+        "previewTitle": "Aperçu des nouvelles personnalités",
+        "previewHint": "Seules les personnalités changent ; noms, avatars et voix restent. Vous pourrez annuler ensuite.",
+        "now": "Actuel",
+        "rewritten": "Réécrit",
+        "apply": "Appliquer",
+        "failed": "Impossible de réécrire les personnalités. Veuillez réessayer.",
+        "invalid": "Cette liste ne peut pas être réécrite. Vérifiez que chacun a un nom et un rôle."
+      },
+      "impact": {
+        "title": "Où le script du cours utilise ce membre",
+        "moments": "Moments de classe ouverts par {{name}} : {{count}}",
+        "mentions": "Répliques qui mentionnent {{name}} : {{count}}. La narration et la voix déjà générées ne changeront pas.",
+        "handToTeacher": "Les faire ouvrir par l’enseignant",
+        "dropMoments": "Supprimer aussi ces moments",
+        "removeAnyway": "Retirer quand même",
+        "renameMentions": "Répliques qui disent encore « {{name}} » : {{count}}. La narration et la voix déjà générées gardent l’ancien nom.",
+        "renameAnyway": "Renommer quand même"
+      }
     },
     "elementRef": {
       "remove": "移除引用 {{label}}",
@@ -931,13 +953,14 @@
     "dock": {
       "elementRefHint": "Références d’éléments — choisissez les éléments à joindre au prochain message",
       "globalTools": "Outils globaux"
-    }
+    },
+    "proMode": "Pro"
   },
   "whiteboard": {
     "title": "Tableau blanc interactif",
     "open": "Ouvrir le tableau blanc",
     "clear": "Effacer le tableau blanc",
-    "minimize": "Réduire le tableau blanc",
+    "minimize": "Retour aux diapositives",
     "ready": "Le tableau blanc est prêt",
     "readyHint": "Les éléments ajoutés par l’IA apparaîtront ici",
     "clearSuccess": "Tableau blanc effacé",
@@ -1331,7 +1354,8 @@
     "materialUploadFailed": "Échec de l'envoi de {{name}}. Veuillez réessayer.",
     "materialTooLarge": "{{name}} est trop volumineux : un support peut faire au plus {{size}}.",
     "courseMaterialDocumentLimit": "Documents et images : jusqu’à {{size}} par fichier",
-    "courseMaterialBundleLimit": "Jusqu’à {{count}} fichiers par cours, {{size}} au total"
+    "courseMaterialBundleLimit": "Jusqu’à {{count}} fichiers par cours, {{size}} au total",
+    "requirementLabel": "Ce que vous voulez apprendre"
   },
   "generation": {
     "qwenCloneNewGenerationHint": "Cette voix enregistrée doit être clonée à nouveau. Importez un enregistrement de référence adapté dans les paramètres vocaux, sélectionnez la nouvelle voix, puis lancez une nouvelle génération. Réessayer cette génération en pause conserve la voix initiale.",
@@ -1504,11 +1528,11 @@
     "required": "Obligatoire",
     "agentNames": {
       "default-1": "Professeur IA",
-      "default-2": "Assistant IA",
-      "default-3": "Le boute-en-train",
+      "default-2": "Assistante IA",
+      "default-3": "La boute-en-train",
       "default-4": "L’esprit curieux",
       "default-5": "Le preneur de notes",
-      "default-6": "Le penseur"
+      "default-6": "La penseuse"
     },
     "agentRoles": {
       "teacher": "Professeur",
@@ -1516,12 +1540,12 @@
       "student": "Élève"
     },
     "agentDescriptions": {
-      "default-1": "Professeur principal, aux explications claires et structurées",
-      "default-2": "Accompagne l’apprentissage et aide à clarifier les points clés",
-      "default-3": "Apporte humour et énergie à la classe",
-      "default-4": "Toujours curieux, adore demander pourquoi et comment",
-      "default-5": "Note et organise consciencieusement le contenu du cours",
-      "default-6": "Réfléchit en profondeur et explore l’essence des sujets"
+      "default-1": "Enseignant calme et chaleureux, qui explique pas à pas et fait deviner la classe",
+      "default-2": "Assistante attentionnée qui te donne un indice quand tu bloques",
+      "default-3": "Boute-en-train pleine d’entrain qui lance sa première idée",
+      "default-4": "Élève curieux qui demande toujours pourquoi",
+      "default-5": "Preneur de notes minutieux qui vérifie chaque étape",
+      "default-6": "Penseuse discrète qui demande « et si… ? »"
     },
     "close": "Fermer",
     "providerNames": {
@@ -3037,7 +3061,9 @@
     "avatarHint": "Votre avatar apparaîtra dans les discussions et les échanges de la classe",
     "fileTooLarge": "Image trop volumineuse, veuillez en choisir une de moins de 5 Mo",
     "invalidFileType": "Veuillez sélectionner un fichier image",
-    "editTooltip": "Cliquez pour modifier votre profil"
+    "editTooltip": "Cliquez pour modifier votre profil",
+    "avatarOption": "Avatar {{n}}",
+    "edit": "Modifier le profil"
   },
   "media": {
     "imageCapability": "Génération d’images",
@@ -4146,5 +4172,11 @@
     "orderPaid": "Payée",
     "orderFailed": "Échouée",
     "orderPending": "En attente"
+  },
+  "quizReview": {
+    "topic": "Revoyons celles que tu as ratées : {{questions}}",
+    "question": "Q{{n}} « {{text}} »",
+    "separator": " ; ",
+    "more": " et {{count}} autres"
   }
 }

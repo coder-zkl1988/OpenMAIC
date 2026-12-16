@@ -23,6 +23,7 @@ import {
   type SlideTheme,
   type Whiteboard,
 } from '@openmaic/dsl';
+import { PencilLine } from 'lucide-react';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { SLIDE_RENDERER_STYLES, SlideElement, SlideRendererProvider } from '@openmaic/renderer';
 import { useSceneData, useSceneSelector } from '@/lib/contexts/scene-context';
@@ -69,7 +70,19 @@ type WhiteboardElementHost = {
   readonly theme: WhiteboardTextTheme;
 };
 
+/** Zoom bounds shared by the wheel and the header buttons (1 = fit to the card). */
+export const WHITEBOARD_MIN_ZOOM = 0.2;
+export const WHITEBOARD_MAX_ZOOM = 5;
+
+/** Current view, reported to the header (zoom is relative to the fitted sheet). */
+export type WhiteboardViewState = {
+  zoom: number;
+  modified: boolean;
+};
+
 export type WhiteboardCanvasHandle = {
+  zoomBy: (factor: number) => void;
+  fit: () => void;
   resetView: () => void;
   /** Absolute zoom, clamped like the wheel. Available to touch-only layouts. */
   setZoom: (zoom: number) => void;
@@ -84,6 +97,7 @@ type InteractiveWhiteboardCanvasProps = {
   elements: PPTElement[];
   host: WhiteboardElementHost;
   isClearing: boolean;
+  onViewChange?: (view: WhiteboardViewState) => void;
   onViewModifiedChange?: (modified: boolean) => void;
   onZoomChange?: (zoom: number) => void;
   readyHintText: string;
@@ -213,6 +227,7 @@ const InteractiveWhiteboardCanvas = forwardRef<
     elements,
     host,
     isClearing,
+    onViewChange,
     onViewModifiedChange,
     onZoomChange,
     readyHintText,
@@ -291,8 +306,13 @@ const InteractiveWhiteboardCanvas = forwardRef<
       resetView: () => resetView(true),
       // Keep the centre anchored unless the existing pan boundary is reached.
       setZoom: setCenteredZoom,
+      fit: () => resetView(true),
+      zoomBy: (factor: number) => {
+        if (elements.length && Number.isFinite(factor) && factor > 0)
+          setCenteredZoom(viewZoom * factor);
+      },
     }),
-    [resetView, setCenteredZoom],
+    [resetView, setCenteredZoom, elements.length, viewZoom],
   );
 
   // Notify parent when view modified state changes
@@ -301,8 +321,9 @@ const InteractiveWhiteboardCanvas = forwardRef<
   }, [isViewModified, onViewModifiedChange]);
 
   useEffect(() => {
+    onViewChange?.({ zoom: viewZoom, modified: isViewModified });
     onZoomChange?.(viewZoom);
-  }, [viewZoom, onZoomChange]);
+  }, [viewZoom, onZoomChange, onViewChange, isViewModified]);
 
   // Always-on drag/pan — no toggle needed. A second finger switches to pinch
   // zoom, which is the only way to reach zoom on a touch screen: the wheel
@@ -466,6 +487,7 @@ const InteractiveWhiteboardCanvas = forwardRef<
   );
 
   // Canvas position: centered in workspace, offset by pan, scaled by containerScale * viewZoom
+  const showReady = elements.length === 0 && !isClearing;
   const totalScale = containerScale * viewZoom;
   const canvasScreenX = (containerWidth - canvasWidth * totalScale) / 2 + panX * totalScale;
   const canvasScreenY = (containerHeight - canvasHeight * totalScale) / 2 + panY * totalScale;
@@ -490,7 +512,7 @@ const InteractiveWhiteboardCanvas = forwardRef<
     >
       {/* Bounded canvas — white background, positioned and scaled. No overflow-hidden so elements can spill into transparent space. */}
       <div
-        className="absolute bg-white shadow-2xl rounded-lg border border-gray-200 dark:border-gray-600"
+        className="absolute bg-white shadow-2xl rounded-lg border border-line"
         style={{
           width: canvasWidth,
           height: canvasHeight,
@@ -501,27 +523,6 @@ const InteractiveWhiteboardCanvas = forwardRef<
           transition: isResetting ? 'transform 0.25s ease-out' : undefined,
         }}
       >
-        {/* Empty state placeholder */}
-        <AnimatePresence>
-          {elements.length === 0 && !isClearing && (
-            <motion.div
-              key="placeholder"
-              initial={{ opacity: 0 }}
-              animate={{
-                opacity: 1,
-                transition: { delay: 0.25, duration: 0.4 },
-              }}
-              exit={{ opacity: 0, transition: { duration: 0.15 } }}
-              className="absolute inset-0 flex items-center justify-center"
-            >
-              <div className="text-center text-gray-400">
-                <p className="text-lg font-medium">{readyText}</p>
-                <p className="text-sm mt-1">{readyHintText}</p>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
         {/* Content layer — elements rendered at their raw coordinates */}
         <div className="absolute inset-0">
           <AnimatePresence mode="popLayout">
@@ -538,6 +539,40 @@ const InteractiveWhiteboardCanvas = forwardRef<
           </AnimatePresence>
         </div>
       </div>
+      {/* Empty state — screen-size chrome laid over the sheet, so its type does
+          not scale with the fitted sheet or the zoom level. The sheet is white
+          in both themes, so dark mode keeps light-sheet text colours. */}
+      <AnimatePresence>
+        {showReady && (
+          <motion.div
+            key="placeholder"
+            data-testid="whiteboard-ready"
+            initial={{ opacity: 0 }}
+            animate={{
+              opacity: 1,
+              transition: { delay: 0.25, duration: 0.4 },
+            }}
+            exit={{ opacity: 0, transition: { duration: 0.15 } }}
+            className="absolute flex flex-col items-center justify-center gap-2 px-4 text-center pointer-events-none"
+            style={{
+              left: canvasScreenX,
+              top: canvasScreenY,
+              width: canvasWidth * totalScale,
+              height: canvasHeight * totalScale,
+            }}
+          >
+            <span className="mb-1 flex size-11 items-center justify-center rounded-[14px] bg-accent-soft text-primary-5">
+              <PencilLine className="size-[22px]" aria-hidden="true" />
+            </span>
+            <p className="m-0 text-[15px] font-semibold text-fg-secondary dark:text-neutral-700">
+              {readyText}
+            </p>
+            <p className="m-0 text-[13px] text-fg-tertiary dark:text-neutral-500">
+              {readyHintText}
+            </p>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 });
@@ -547,12 +582,13 @@ const InteractiveWhiteboardCanvas = forwardRef<
  */
 export type WhiteboardCanvasProps = {
   whiteboard?: Whiteboard | null;
+  onViewChange?: (view: WhiteboardViewState) => void;
   onViewModifiedChange?: (modified: boolean) => void;
   onZoomChange?: (zoom: number) => void;
 };
 
 export const WhiteboardCanvas = forwardRef<WhiteboardCanvasHandle, WhiteboardCanvasProps>(
-  function WhiteboardCanvas({ whiteboard, onViewModifiedChange, onZoomChange }, ref) {
+  function WhiteboardCanvas({ whiteboard, onViewChange, onViewModifiedChange, onZoomChange }, ref) {
     const { t } = useI18n();
     const isClearing = useCanvasStore.use.whiteboardClearing();
     const containerRef = useRef<HTMLDivElement>(null);
@@ -636,6 +672,7 @@ export const WhiteboardCanvas = forwardRef<WhiteboardCanvasHandle, WhiteboardCan
             elements={elements}
             host={host}
             isClearing={isClearing}
+            onViewChange={onViewChange}
             onViewModifiedChange={onViewModifiedChange}
             onZoomChange={onZoomChange}
             readyHintText={t('whiteboard.readyHint')}

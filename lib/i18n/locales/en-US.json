@@ -317,7 +317,7 @@
     },
     "badge": {
       "qa": "Q&A",
-      "discussion": "DISC",
+      "discussion": "Discussion",
       "aside": "Assistant",
       "lecture": "LEC",
       "asideClassmate": "Side chat"
@@ -912,7 +912,7 @@
       "count": "{{count}} members",
       "editHint": "Click a member to edit",
       "personaLabel": "Persona",
-      "personaPlaceholder": "Describe the role personality, teaching style, and tasks...",
+      "personaPlaceholder": "Describe this person: temperament, how they talk, what they already know and don't know yet, when they speak up.",
       "noPersona": "No persona yet",
       "unnamed": "Untitled",
       "teacherBadge": "Lead",
@@ -920,7 +920,29 @@
       "moveDown": "Move down",
       "removeFromClass": "Remove from class",
       "aiClassmates": "AI classmates · {{count}}",
-      "addRole": "Add role"
+      "addRole": "Add role",
+      "upgrade": {
+        "action": "Rewrite as real people",
+        "actionHint": "Rewrite each persona as a believable person: temperament, way of talking, what they know. You preview every change before it applies.",
+        "loading": "Rewriting the personas…",
+        "previewTitle": "Preview the new personas",
+        "previewHint": "Only personas change; names, avatars and voices stay. You can undo after applying.",
+        "now": "Now",
+        "rewritten": "Rewritten",
+        "apply": "Apply",
+        "failed": "Couldn't rewrite the personas. Please try again.",
+        "invalid": "This roster can't be rewritten. Check that everyone has a name and a role."
+      },
+      "impact": {
+        "title": "Where the course script uses this member",
+        "moments": "Class moments {{name}} opens: {{count}}",
+        "mentions": "Lines that mention {{name}}: {{count}}. Generated narration and voice won't change.",
+        "handToTeacher": "Let the teacher open them",
+        "dropMoments": "Remove those moments too",
+        "removeAnyway": "Remove anyway",
+        "renameMentions": "Lines that still say “{{name}}”: {{count}}. Generated narration and voice keep the old name.",
+        "renameAnyway": "Rename anyway"
+      }
     },
     "elementRef": {
       "remove": "Remove reference {{label}}",
@@ -931,7 +953,8 @@
     "dock": {
       "elementRefHint": "Element references — pick elements to send with your next message",
       "globalTools": "Global tools"
-    }
+    },
+    "proMode": "Pro"
   },
   "whiteboard": {
     "title": "Interactive Whiteboard",
@@ -1331,7 +1354,8 @@
     "materialUploadFailed": "Uploading {{name}} failed. Please try again.",
     "materialTooLarge": "{{name}} exceeds the {{size}} file limit.",
     "courseMaterialDocumentLimit": "Documents and images: up to {{size}} per file",
-    "courseMaterialBundleLimit": "Up to {{count}} files per course, {{size}} total"
+    "courseMaterialBundleLimit": "Up to {{count}} files per course, {{size}} total",
+    "requirementLabel": "Learning request"
   },
   "generation": {
     "qwenCloneNewGenerationHint": "This saved voice must be cloned again. Upload suitable reference audio in voice settings, select the new voice, then start a new generation. Retrying this paused run keeps its original voice.",
@@ -1516,12 +1540,12 @@
       "student": "Student"
     },
     "agentDescriptions": {
-      "default-1": "Lead teacher with clear and structured explanations",
-      "default-2": "Supports learning and helps clarify key points",
-      "default-3": "Brings humor and energy to the classroom",
-      "default-4": "Always curious, loves asking why and how",
-      "default-5": "Diligently records and organizes class notes",
-      "default-6": "Thinks deeply and explores the essence of topics"
+      "default-1": "Calm, warm teacher who explains step by step and gets the class guessing",
+      "default-2": "Friendly TA who steps in with a hint when you are stuck",
+      "default-3": "Lively joker who blurts out her first guess",
+      "default-4": "Eager student who always asks why",
+      "default-5": "Careful note-taker who double-checks every step",
+      "default-6": "Quiet thinker who asks \"but what if…?\""
     },
     "close": "Close",
     "providerNames": {
@@ -3037,7 +3061,9 @@
     "avatarHint": "Your avatar will appear in classroom discussions and chats",
     "fileTooLarge": "Image too large — please choose one under 5 MB",
     "invalidFileType": "Please select an image file",
-    "editTooltip": "Click to edit profile"
+    "editTooltip": "Click to edit profile",
+    "avatarOption": "Avatar {{n}}",
+    "edit": "Edit profile"
   },
   "media": {
     "imageCapability": "Image Generation",
@@ -4146,5 +4172,11 @@
     "orderPaid": "Paid",
     "orderFailed": "Failed",
     "orderPending": "Pending"
+  },
+  "quizReview": {
+    "topic": "Let's go over the ones you missed: {{questions}}",
+    "question": "Q{{n}} “{{text}}”",
+    "separator": "; ",
+    "more": " and {{count}} more"
   }
 }

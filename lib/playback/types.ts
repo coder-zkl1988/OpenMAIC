@@ -21,8 +21,6 @@ export type EngineMode = 'idle' | 'playing' | 'paused' | 'live';
 export type TopicState = 'active' | 'pending' | 'closed';
 
 /** Trigger event (for proactive discussion card) */
-export type DiscussionOutcome = 'joined' | 'skipped' | 'auto_skipped' | 'not_shown';
-
 export interface TriggerEvent {
   id: string;
   question: string;
@@ -30,12 +28,38 @@ export interface TriggerEvent {
   agentId?: string;
 }
 
-/** A hand waiting for an action boundary or already called by the teacher. */
+/**
+ * How a lecture's class moment (a scene's discussion action) ended for the
+ * learner, reported once per moment by onDiscussionOutcome:
+ * - 'joined': the learner joined it (confirmDiscussion)
+ * - 'skipped': the learner dismissed the card (skipDiscussion())
+ * - 'auto_skipped': the card's countdown ran out (skipDiscussion({ auto: true }))
+ * - 'not_shown': consumed without a card, because its opener is not in this
+ *   classroom (isAgentSelected returned false)
+ */
+export type DiscussionOutcome = 'joined' | 'skipped' | 'auto_skipped' | 'not_shown';
+
+/**
+ * A text-less raised hand: 'raised' waits for the next action boundary,
+ * 'called' means the engine stopped and handed the floor to the learner.
+ */
 export type HandState = 'raised' | 'called';
 
+/** Why and where a raised hand was called (onHandCalled) */
 export interface HandCall {
-  /** The previous action finished before the learner was called. */
+  /**
+   * The previous action finished naturally, so a question asked now resumes
+   * the lecture at the next action instead of replaying a cut-off line.
+   */
   atBoundary: boolean;
+  /**
+   * The discussion the hand jumped ahead of: its card was withdrawn without
+   * being consumed and is offered again once the learner is done. The engine
+   * re-offers this same object, so when it has no agentId yet (the card's delay
+   * was still running) the handler may pick one and write it here; the card
+   * offered later then names the same agent.
+   */
+  deferredDiscussion?: TriggerEvent;
 }
 
 /** Playback engine callbacks */
@@ -51,14 +75,26 @@ export interface PlaybackEngineCallbacks {
   onEffectFire?: (effect: Effect) => void;
 
   // Proactive discussion
-  onDiscussionOutcome?: (trigger: TriggerEvent, outcome: DiscussionOutcome) => void;
   onProactiveShow?: (trigger: TriggerEvent) => void;
   onProactiveHide?: () => void;
+
+  /**
+   * A class moment was consumed, with how it ended for the learner. Fires once
+   * per moment and playthrough, right after it is consumed and before
+   * onProactiveHide / onDiscussionConfirmed. Never for a moment already
+   * consumed, one a raised hand deferred (it is offered again), or one whose
+   * card was cancelled by a pause or stop before it showed.
+   */
+  onDiscussionOutcome?: (trigger: TriggerEvent, outcome: DiscussionOutcome) => void;
 
   // Discussion lifecycle
   onDiscussionConfirmed?: (topic: string, prompt?: string, agentId?: string) => void;
   onDiscussionEnd?: () => void;
   onUserInterrupt?: (text: string) => void;
+  /**
+   * A raised hand got the floor: the engine is paused (or stays idle) until
+   * the learner speaks (handleUserInterrupt) or lowers the hand (lowerHand).
+   */
   onHandCalled?: (call: HandCall) => void;
 
   // Topic / Transcript
@@ -66,14 +102,26 @@ export interface PlaybackEngineCallbacks {
   onTopicAppend?: (role: string, text: string) => void;
   onTopicEnd?: () => void;
 
-  // Progress tracking (for persistence)
-  onProgress?: (snapshot: PlaybackSnapshot) => void;
+  /**
+   * Progress tracking (for persistence). `atBoundary`: the snapshot points at
+   * an action that has not started while the previous one finished naturally
+   * (a raised hand answered between actions), so resume exactly there,
+   * whatever its type.
+   */
+  onProgress?: (snapshot: PlaybackSnapshot, progress?: { atBoundary?: boolean }) => void;
 
   /** Check if a given agent is in the user's selected list (for skipping discussion actions) */
   isAgentSelected?: (agentId: string) => boolean;
 
   /** Get current playback speed multiplier (e.g. 1, 1.5, 2) */
   getPlaybackSpeed?: () => number;
+
+  /**
+   * The agent narrating the lecture (the classroom's teacher). Lecture actions
+   * carry no agent of their own; this names who performs them, e.g. in the
+   * whiteboard's "… is drawing" chip. Null or absent: the chip names the teacher.
+   */
+  getLectureAgentId?: () => string | null;
 
   onComplete?: () => void;
 }

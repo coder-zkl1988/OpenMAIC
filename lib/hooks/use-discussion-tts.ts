@@ -86,6 +86,7 @@ export interface FailedNarration extends NarrationChunk {
 }
 
 interface QueueItem {
+  onSettled?: () => void;
   requestMetadata?: Readonly<Record<string, string>>;
   messageId: string;
   partId: string;
@@ -106,6 +107,14 @@ interface PreparedSegment {
   controller: AbortController;
   // A prefetched failure is handled when its segment reaches the playback head.
   result: Promise<{ audioUrl: string } | { error: unknown }>;
+}
+
+/** Run a line's onSettled once (a retried copy carries it on instead) */
+function settleItem(item: QueueItem | null | undefined): void {
+  const onSettled = item?.onSettled;
+  if (!item || !onSettled) return;
+  item.onSettled = undefined;
+  onSettled();
 }
 
 export function useDiscussionTTS({
@@ -287,6 +296,7 @@ export function useDiscussionTTS({
       if (failed && holdFailedChunk(item)) return;
       setRecovery(null);
       if (segmentComplete) segmentDoneCounterRef.current++;
+      settleItem(item);
       if (!pausedRef.current) queueMicrotask(() => processQueueRef.current());
     },
     [holdFailedChunk, observePlayback],
@@ -531,7 +541,9 @@ export function useDiscussionTTS({
     if (pausedRef.current || failedRef.current) return;
     if (isPlayingRef.current || queueRef.current.length === 0) return;
     if (!enabled || ttsMuted) {
+      const dropped = queueRef.current;
       queueRef.current = [];
+      dropped.forEach(settleItem);
       return;
     }
 
@@ -742,6 +754,90 @@ export function useDiscussionTTS({
     ],
   );
 
+  const announcementCounterRef = useRef(0);
+  /**
+   * Stop one line: dropped from the queue, or cut off while it plays (the
+   * queue then moves on to the next line). Its onSettled runs.
+   */
+  const stopItem = useCallback((item: QueueItem) => {
+    const index = queueRef.current.indexOf(item);
+    if (index >= 0) {
+      queueRef.current.splice(index, 1);
+      if (prefetchedRef.current?.queued === item) {
+        prefetchedRef.current.controller.abort();
+        prefetchedRef.current = null;
+      }
+      settleItem(item);
+      return;
+    }
+    if (currentItemRef.current?.messageId !== item.messageId) return;
+    if (activePlay.current) activePlay.current.cancelled ??= 'session_end';
+    activePlay.current = null;
+    const wasBrowserSpeech = currentProviderRef.current === 'browser-native-tts';
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    // The element outlives the line: its handlers go with it (see cleanup)
+    playbackTokenRef.current++;
+    finishAudioRef.current = null;
+    if (audioRef.current) {
+      const audio = audioRef.current;
+      audioRef.current = null;
+      releaseDiscussionAudioLine(audio);
+    }
+    currentItemRef.current = null;
+    currentProviderRef.current = null;
+    isPlayingRef.current = false;
+    if (wasBrowserSpeech) browserCancelRef.current();
+    onAudioStateChangeRef.current?.(null, 'idle');
+    settleItem(item);
+    if (!pausedRef.current) queueMicrotask(() => processQueueRef.current());
+  }, []);
+
+  /** Whether a line by this agent would be heard now (TTS on, not muted, a voice resolves) */
+  const canVoice = useCallback(
+    (agentId: string | null): boolean => !!enabled && !ttsMuted && !!resolveVoiceForAgent(agentId),
+    [enabled, resolveVoiceForAgent, ttsMuted],
+  );
+
+  /**
+   * Read a class moment's topic out in its opener's voice (I07): queued like
+   * a discussion line, but no stream segment waits on it. `onSettled` runs
+   * once when it is over — heard, failed, cancelled, or at once when nothing
+   * would be heard (TTS off, muted, no voice). Returns its cancel.
+   */
+  const announce = useCallback(
+    (text: string, agentId: string | null, onSettled?: () => void): (() => void) => {
+      const id = `announce-${++announcementCounterRef.current}`;
+      const resolved = text.trim() && canVoice(agentId) ? resolveVoiceForAgent(agentId) : undefined;
+      const item: QueueItem | undefined = resolved
+        ? {
+            messageId: id,
+            partId: id,
+            text,
+            agentId,
+            providerId: resolved.providerId,
+            voiceId: resolved.voiceId,
+            modelId: resolveTTSModelForVoice(
+              resolved.providerId,
+              resolved.voiceId,
+              resolved.modelId ?? ttsProvidersConfig[resolved.providerId]?.modelId,
+              ttsProvidersConfig[resolved.providerId]?.voices,
+            ),
+          }
+        : undefined;
+      if (!item) {
+        onSettled?.();
+        return () => {};
+      }
+      item.onSettled = onSettled;
+      queueRef.current.push(item);
+      if (!isPlayingRef.current) processQueueRef.current();
+      else prefetchNextRef.current();
+      return () => stopItem(item);
+    },
+    [canVoice, resolveVoiceForAgent, ttsProvidersConfig, stopItem],
+  );
+
   const retryNarration = useCallback(() => {
     const failed = failedRef.current;
     if (!failed || playbackSettingsRef.current.ttsMuted) return;
@@ -757,6 +853,7 @@ export function useDiscussionTTS({
 
   const cleanup = useCallback(
     (cancelSource: PlaybackCancellation = 'unknown') => {
+      const unsettled = [currentItemRef.current, ...queueRef.current];
       if (activePlay.current) activePlay.current.cancelled ??= cancelSource;
       if (currentItemRef.current)
         observePlayback(currentItemRef.current, 'cancelled', undefined, { cancelSource });
@@ -786,6 +883,7 @@ export function useDiscussionTTS({
       queueRef.current = [];
       isPlayingRef.current = false;
       segmentDoneCounterRef.current = 0;
+      unsettled.forEach(settleItem);
       onAudioStateChangeRef.current?.(null, 'idle');
     },
     [observePlayback],
@@ -887,6 +985,8 @@ export function useDiscussionTTS({
   }, []);
 
   return {
+    announce,
+    canVoice,
     handleSegmentSealed,
     cleanup,
     pause,

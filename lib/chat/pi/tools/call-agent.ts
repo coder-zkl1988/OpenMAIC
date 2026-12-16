@@ -45,6 +45,7 @@ import { sumAssistantUsage, type ChildTurnMeta, type ChildTurnUsage } from '../c
 import { isAsideToLecture } from '../config';
 import type { ParsedAction, StatelessChatRequest } from '@/lib/types/chat';
 import {
+  getCoursePageStatus,
   buildChildPrompt,
   buildChildTurnPrompt,
   buildNativeChildPrompt,
@@ -593,6 +594,54 @@ async function processParseResult(opts: {
   }
 }
 
+type StudentWithheldReason = 'upcoming' | 'graded-quiz';
+
+/**
+ * Why a student may not be handed a read_scene packet: a page the lesson has
+ * not reached, or the quiz the learner just submitted (its packet holds the
+ * answer key, the learner's answers and score). Undefined when they may.
+ */
+export function studentWithheldEvidenceReason(
+  body: StatelessChatRequest,
+  metadata: DirectorSceneEvidenceMetadata,
+): StudentWithheldReason | undefined {
+  if (getCoursePageStatus(body, metadata.sceneId) === 'upcoming') return 'upcoming';
+  const quizResults = body.storeState.quizResults;
+  if (
+    metadata.sceneType === 'quiz' &&
+    quizResults?.sceneId === metadata.sceneId &&
+    quizResults.results.length > 0
+  ) {
+    return 'graded-quiz';
+  }
+  return undefined;
+}
+
+function withheldStudentEvidenceNote(
+  withheld: readonly DirectorSceneEvidenceMetadata[],
+  reasonOf: (metadata: DirectorSceneEvidenceMetadata) => StudentWithheldReason | undefined,
+  agentName: string,
+): string {
+  const titlesFor = (reason: StudentWithheldReason) =>
+    withheld
+      .filter((metadata) => reasonOf(metadata) === reason)
+      .map((metadata) => `"${metadata.title ?? metadata.sceneId}"`)
+      .join(', ');
+  const upcoming = titlesFor('upcoming');
+  const gradedQuiz = titlesFor('graded-quiz');
+  const notes = [
+    upcoming
+      ? `Scene evidence for upcoming ${upcoming} was not given to ${agentName}, a student who has not been taught it yet.`
+      : '',
+    gradedQuiz
+      ? `Scene evidence for the graded quiz ${gradedQuiz} (answer key, the learner's answers and score) was not given to ${agentName}, a student: a classmate speaks from their own understanding.`
+      : '',
+  ].filter(Boolean);
+  return notes.length > 0
+    ? `\n(${notes.join(' ')} It stays pending for the next teacher or teaching assistant you call.)`
+    : '';
+}
+
 export function buildCallAgentTool(opts: {
   body: StatelessChatRequest;
   agentConfigs: AgentConfig[];
@@ -631,7 +680,10 @@ export function buildCallAgentTool(opts: {
   childTurnStub?: PiChildTurnStub;
   onAgentTurnMeta?: (meta: ChildTurnMeta) => void;
   getStudentLastWord?: () => { agentId: string; agentName: string } | undefined;
-  takeSceneEvidence?: () => RuntimeEvidenceAttachment<DirectorSceneEvidenceMetadata[]> | undefined;
+  takeSceneEvidence?: (
+    accept?: (metadata: DirectorSceneEvidenceMetadata) => boolean,
+  ) => RuntimeEvidenceAttachment<DirectorSceneEvidenceMetadata[]> | undefined;
+  peekSceneEvidence?: () => readonly DirectorSceneEvidenceMetadata[];
   // `metadata` is absent when only area state travels, so no element identity and
   // no Spotlight authorization can be derived from it.
   elementReferenceEvidence?: Readonly<{
@@ -775,7 +827,23 @@ export function buildCallAgentTool(opts: {
           ? opts.body.config.discussionTopic?.trim()
           : undefined;
       heard.add(agent.id);
-      const sceneEvidence = opts.takeSceneEvidence?.();
+      const withheldReason =
+        agent.role === 'student'
+          ? (metadata: DirectorSceneEvidenceMetadata) =>
+              studentWithheldEvidenceReason(opts.body, metadata)
+          : undefined;
+      const isWithheldFromStudent = withheldReason
+        ? (metadata: DirectorSceneEvidenceMetadata) => withheldReason(metadata) !== undefined
+        : undefined;
+      const sceneEvidence = opts.takeSceneEvidence?.(
+        isWithheldFromStudent ? (metadata) => !isWithheldFromStudent(metadata) : undefined,
+      );
+      const withheldSceneEvidence = isWithheldFromStudent
+        ? (opts.peekSceneEvidence?.() ?? []).filter(isWithheldFromStudent)
+        : [];
+      const withheldEvidenceNote = withheldReason
+        ? withheldStudentEvidenceNote(withheldSceneEvidence, withheldReason, agent.name)
+        : '';
       const elementReferenceEvidence = opts.elementReferenceEvidence;
       const capturedScene = opts.requestStartCurrentScene;
       const hasMatchingCurrentSceneEvidence = Boolean(
@@ -876,7 +944,10 @@ export function buildCallAgentTool(opts: {
           });
           return {
             content: [
-              { type: 'text', text: `${agent.name}: ${finalText || '(no visible response)'}` },
+              {
+                type: 'text',
+                text: `${agent.name}: ${finalText || '(no visible response)'}${withheldEvidenceNote}`,
+              },
             ],
             details: {
               agentId: agent.id,
@@ -885,6 +956,7 @@ export function buildCallAgentTool(opts: {
               runtimeMode: 'stub',
               ...(castReason ? { castReason } : {}),
               ...(sceneEvidence ? { sceneEvidence: sceneEvidence.metadata } : {}),
+              ...(withheldSceneEvidence.length ? { withheldSceneEvidence } : {}),
             },
           };
         }
@@ -1088,7 +1160,7 @@ export function buildCallAgentTool(opts: {
             content: [
               {
                 type: 'text',
-                text: formatted.text,
+                text: formatted.text + withheldEvidenceNote,
               },
             ],
             details: {
@@ -1102,6 +1174,7 @@ export function buildCallAgentTool(opts: {
               availableSkills: classroomSkills.map((skill) => skill.name),
               activatedSkills,
               ...(sceneEvidence ? { sceneEvidence: sceneEvidence.metadata } : {}),
+              ...(withheldSceneEvidence.length ? { withheldSceneEvidence } : {}),
               ...(elementReferenceEvidence?.metadata
                 ? {
                     elementReferenceEvidence: elementReferenceEvidence.metadata,
@@ -1326,7 +1399,7 @@ export function buildCallAgentTool(opts: {
           content: [
             {
               type: 'text',
-              text: formatted.text,
+              text: formatted.text + withheldEvidenceNote,
             },
           ],
           details: {
@@ -1336,6 +1409,7 @@ export function buildCallAgentTool(opts: {
             ...(castReason ? { castReason } : {}),
             actionWarnings,
             ...(sceneEvidence ? { sceneEvidence: sceneEvidence.metadata } : {}),
+            ...(withheldSceneEvidence.length ? { withheldSceneEvidence } : {}),
             ...(elementReferenceEvidence?.metadata
               ? {
                   elementReferenceEvidence: elementReferenceEvidence.metadata,

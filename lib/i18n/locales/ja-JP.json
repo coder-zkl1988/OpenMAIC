@@ -912,7 +912,7 @@
       "count": "{{count}}人",
       "editHint": "メンバーをクリックして編集",
       "personaLabel": "ペルソナ",
-      "personaPlaceholder": "役割の性格、指導スタイル、タスクを説明…",
+      "personaPlaceholder": "この人について書いてください：性格、話し方、すでに分かっていることとまだ分からないこと、どんなときに発言するか。",
       "noPersona": "ペルソナ未設定",
       "unnamed": "無題",
       "teacherBadge": "主担当",
@@ -920,7 +920,29 @@
       "moveDown": "下へ移動",
       "removeFromClass": "クラスから削除",
       "aiClassmates": "AIクラスメイト · {{count}}",
-      "addRole": "役割を追加"
+      "addRole": "役割を追加",
+      "upgrade": {
+        "action": "実在の人のように書き直す",
+        "actionHint": "各ペルソナを、性格・話し方・知っていることを備えた実在しそうな人として書き直します。適用前にすべての変更をプレビューできます。",
+        "loading": "ペルソナを書き直しています…",
+        "previewTitle": "新しいペルソナのプレビュー",
+        "previewHint": "変わるのはペルソナだけで、名前・アバター・声はそのままです。適用後に元に戻せます。",
+        "now": "現在",
+        "rewritten": "書き直し後",
+        "apply": "適用",
+        "failed": "ペルソナを書き直せませんでした。もう一度お試しください。",
+        "invalid": "この名簿は書き直せません。全員に名前と役割があるか確認してください。"
+      },
+      "impact": {
+        "title": "コースの台本でのこのメンバーへの参照",
+        "moments": "{{name}}が始める授業の場面：{{count}}",
+        "mentions": "{{name}}に触れているセリフ：{{count}}。生成済みのナレーションと音声は変わりません。",
+        "handToTeacher": "先生が始めるようにする",
+        "dropMoments": "これらの場面も削除",
+        "removeAnyway": "それでも外す",
+        "renameMentions": "まだ「{{name}}」と呼んでいるセリフ：{{count}}。生成済みのナレーションと音声は旧名のままです。",
+        "renameAnyway": "それでも名前を変更"
+      }
     },
     "elementRef": {
       "remove": "移除引用 {{label}}",
@@ -931,13 +953,14 @@
     "dock": {
       "elementRefHint": "要素参照 — 次のメッセージと一緒に送る要素を選ぶ",
       "globalTools": "全体ツール"
-    }
+    },
+    "proMode": "プロモード"
   },
   "whiteboard": {
     "title": "インタラクティブホワイトボード",
     "open": "ホワイトボードを開く",
     "clear": "ホワイトボードをクリア",
-    "minimize": "ホワイトボードを最小化",
+    "minimize": "スライドに戻る",
     "ready": "ホワイトボードの準備ができました",
     "readyHint": "AIが追加すると要素がここに表示されます",
     "clearSuccess": "ホワイトボードをクリアしました",
@@ -1331,7 +1354,8 @@
     "materialUploadFailed": "{{name}} のアップロードに失敗しました。再度お試しください。",
     "materialTooLarge": "{{name}} が大きすぎます。資料は最大 {{size}} までです。",
     "courseMaterialDocumentLimit": "文書・画像は1ファイル最大{{size}}",
-    "courseMaterialBundleLimit": "1講座につき最大{{count}}ファイル、合計{{size}}まで"
+    "courseMaterialBundleLimit": "1講座につき最大{{count}}ファイル、合計{{size}}まで",
+    "requirementLabel": "学びたい内容"
   },
   "generation": {
     "qwenCloneNewGenerationHint": "この保存済み音声は再クローンが必要です。音声設定で適切な参考音声をアップロードし、新しい音声を選んでから新しく生成を開始してください。この一時停止中の処理を再試行すると、元の音声が使われます。",
@@ -1516,12 +1540,12 @@
       "student": "生徒"
     },
     "agentDescriptions": {
-      "default-1": "明確で体系的な説明を行うメイン教師",
-      "default-2": "学習をサポートし、重要なポイントを明確にします",
-      "default-3": "ユーモアと活気を教室にもたらします",
-      "default-4": "いつも好奇心いっぱいで、理由や仕組みを聞きたがります",
-      "default-5": "授業のノートを丁寧に記録・整理します",
-      "default-6": "じっくり考え、物事の本質を探求します"
+      "default-1": "落ち着いた温かい先生。一歩ずつ説明し、よくみんなに予想させる",
+      "default-2": "頼れるアシスタント。つまずいたときにヒントをくれる",
+      "default-3": "明るいお調子者。最初の思いつきをすぐ口にする",
+      "default-4": "好奇心旺盛で、いつも「なぜ？」と聞く",
+      "default-5": "几帳面なノート係。一つひとつ確かめる",
+      "default-6": "物静かな思索家。「でも、もし…なら？」とよく聞く"
     },
     "close": "閉じる",
     "providerNames": {
@@ -3037,7 +3061,9 @@
     "avatarHint": "アバターは教室のディスカッションやチャットに表示されます",
     "fileTooLarge": "画像が大きすぎます。5MB以下のファイルを選択してください",
     "invalidFileType": "画像ファイルを選択してください",
-    "editTooltip": "クリックしてプロフィールを編集"
+    "editTooltip": "クリックしてプロフィールを編集",
+    "avatarOption": "アバター {{n}}",
+    "edit": "プロフィールを編集"
   },
   "media": {
     "imageCapability": "画像生成",
@@ -4146,5 +4172,11 @@
     "orderPaid": "支払い済み",
     "orderFailed": "未完了",
     "orderPending": "支払い待ち"
+  },
+  "quizReview": {
+    "topic": "間違えた問題を一緒に見てみよう：{{questions}}",
+    "question": "第{{n}}問「{{text}}」",
+    "separator": "、",
+    "more": "、ほか{{count}}問"
   }
 }

@@ -240,8 +240,8 @@ html[data-openmaic-desktop] .desktop-titlebar {
   height: var(--desktop-titlebar-height);
   padding: 0 140px 0 16px;
   overflow: hidden;
-  background: #f8fafc;
-  color: #64748b;
+  background: var(--page);
+  color: var(--icon-muted);
   font-size: 13px;
   font-weight: 600;
   user-select: none;
@@ -255,8 +255,8 @@ html[data-openmaic-desktop='darwin'] .desktop-titlebar {
 }
 
 html.dark[data-openmaic-desktop] .desktop-titlebar {
-  background: #020617;
-  color: #94a3b8;
+  background: var(--page);
+  color: var(--icon-muted);
 }
 
 @utility h-app {
@@ -368,6 +368,7 @@ html.dark[data-openmaic-desktop] .desktop-titlebar {
     margin-right: 0 !important;
   }
 }
+
 /* ProseMirror Editor Styles */
 .prosemirror-editor {
   cursor: text;
@@ -818,7 +819,6 @@ body[data-maic-editor='true'] .editable-element-text li,
     font-size: max(16px, 0.9em) !important;
   }
 }
-
 
 /* Keep the iframe and its controls in the same stage when native fullscreen is unavailable. */
 [data-classroom-stage]:has([data-window-presentation='true']) {

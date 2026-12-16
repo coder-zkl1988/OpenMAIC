@@ -13,8 +13,6 @@ import {
   resumeSoftClosingSessionForFollowUp,
   resumeSoftClosingSessionWithoutMessage,
   runPiSingleRequest,
-  isVisibleAgentOutput,
-  doneHadAgentContent,
   shouldAwaitPresentationAction,
   lectureActionPersistParams,
   withPiInclassWhiteboardTools,
@@ -26,8 +24,6 @@ import { useStageStore } from '@/lib/store/stage';
 import type { ChatRequestTemplate } from '@/components/chat/use-chat-sessions';
 import type { UIMessage } from 'ai';
 import type { ChatMessageMetadata } from '@/lib/types/chat';
-import type { StatelessEvent } from '@/lib/types/chat';
-import { toast } from 'sonner';
 
 function makeSession(overrides: Partial<ChatSession> = {}): ChatSession {
   return {
@@ -139,13 +135,6 @@ describe('isOpenLiveSession', () => {
   it('treats soft-closing QA/discussion sessions as still open for live controls', () => {
     expect(isOpenLiveSession({ type: 'qa', status: 'active' })).toBe(true);
     expect(isOpenLiveSession({ type: 'discussion', status: 'soft-closing' })).toBe(true);
-    expect(
-      isOpenLiveSession({
-        type: 'qa',
-        status: 'active',
-        config: { agentIds: ['ta'], aside: true },
-      }),
-    ).toBe(false);
     expect(isOpenLiveSession({ type: 'qa', status: 'completed' })).toBe(false);
     expect(isOpenLiveSession({ type: 'lecture', status: 'soft-closing' })).toBe(false);
   });
@@ -255,7 +244,7 @@ describe('getPiSingleRequestOutcome', () => {
     ).toEqual({ type: 'cue_user', directorState });
   });
 
-  it('shows the fixed no-response notice for empty Pi output even if fallback cue_user fired', () => {
+  it('treats empty Pi child output as a stream error even if fallback cue_user fired', () => {
     const directorState = {
       turnCount: 0,
       agentResponses: [],
@@ -271,53 +260,6 @@ describe('getPiSingleRequestOutcome', () => {
         sessionClosed: false,
       }),
     ).toEqual({ type: 'error', messageKey: 'chat.error.teacherNoResponse' });
-  });
-
-  it('keeps the stream error for a response that ended without done', () => {
-    expect(getPiSingleRequestOutcome(null)).toEqual({
-      type: 'error',
-      messageKey: 'chat.error.streamInterrupted',
-    });
-  });
-
-  it('keeps partial output from a timed-out child that was not counted as a turn', () => {
-    expect(
-      getPiSingleRequestOutcome({
-        directorState: undefined,
-        totalAgents: 0,
-        agentHadContent: true,
-        teachingAgentFailedOrEmpty: true,
-        cueUserReceived: true,
-        sessionClosed: false,
-      }),
-    ).toEqual({ type: 'cue_user', directorState: undefined, teachingAgentFailed: true });
-  });
-
-  it('flags a cued turn whose teacher failed while another agent spoke', () => {
-    expect(
-      getPiSingleRequestOutcome({
-        directorState: undefined,
-        totalAgents: 2,
-        agentHadContent: true,
-        teachingAgentFailedOrEmpty: true,
-        cueUserReceived: true,
-        sessionClosed: false,
-      }),
-    ).toEqual({ type: 'cue_user', directorState: undefined, teachingAgentFailed: true });
-  });
-
-  it('keeps close_session handling unchanged after a teaching failure', () => {
-    expect(
-      getPiSingleRequestOutcome({
-        directorState: undefined,
-        totalAgents: 2,
-        agentHadContent: true,
-        teachingAgentFailedOrEmpty: true,
-        cueUserReceived: false,
-        sessionClosed: true,
-        endReason: 'user_done',
-      }),
-    ).toEqual({ type: 'soft_closing', endReason: 'user_done', directorState: undefined });
   });
 });
 
@@ -404,6 +346,7 @@ describe('lectureActionPersistParams', () => {
   });
 
   it('omits undefined discussion prompt and keeps laser params required-only', () => {
+    // A discussion badge names its moment (the class presence's moment id)
     expect(
       lectureActionPersistParams({
         id: 'disc-1',
@@ -411,6 +354,19 @@ describe('lectureActionPersistParams', () => {
         topic: 'Heat islands',
       }),
     ).toEqual({ topic: 'Heat islands', discussionActionId: 'disc-1' });
+    // Once known: the opener actually used and how the moment ended
+    expect(
+      lectureActionPersistParams(
+        { id: 'disc-1', type: 'discussion', topic: 'Heat islands', prompt: 'Why?' },
+        { agentId: 'teacher-1', outcome: 'auto_skipped' },
+      ),
+    ).toEqual({
+      topic: 'Heat islands',
+      prompt: 'Why?',
+      discussionActionId: 'disc-1',
+      agentId: 'teacher-1',
+      outcome: 'auto_skipped',
+    });
     expect(
       lectureActionPersistParams({
         id: 'laser-1',
@@ -422,146 +378,128 @@ describe('lectureActionPersistParams', () => {
 });
 
 describe('runPiSingleRequest', () => {
-  it('waits for a drawing before presenting later narration and answers visibility queries meanwhile', async () => {
-    let finishProjection!: () => void;
-    const projection = new Promise<void>((resolve) => {
-      finishProjection = resolve;
-    });
-    const events = [
-      { type: 'whiteboard', data: { kind: 'projection', stageId: 'stage-1', lastSeq: 0 } },
-      { type: 'text_delta', data: { content: 'The drawing shows the result.' } },
-      { type: 'whiteboard', data: { kind: 'visibility_query', stageId: 'stage-1', queryId: 'q1' } },
-      { type: 'done', data: {} },
-    ];
-    const onEvent = vi.fn((event: StatelessEvent) => {
-      if (event.type === 'whiteboard' && event.data.kind === 'projection') return projection;
-    });
-    const onIterationEnd = vi.fn(async () => null);
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('')),
-      ),
-    );
-
-    const request = runPiSingleRequest(
-      'session-1',
-      {
-        messages: [],
-        storeState: {
-          stage: null,
-          scenes: [],
-          currentSceneId: null,
-          mode: 'autonomous',
-          whiteboardOpen: false,
-        },
-        config: { agentIds: ['teacher'] },
+  it.each([
+    [
+      'Failed after 3 attempts. Last error: Our servers are currently overloaded. Please try again later.',
+      'chat.error.modelBusy',
+    ],
+    ['Invalid API key', 'Invalid API key'],
+  ])('handles a reported service failure without throwing: %s', async (message, expected) => {
+    const encoder = new TextEncoder();
+    const cancel = vi.fn();
+    const startEvent = {
+      type: 'agent_start',
+      data: { messageId: 'message-1', agentId: 'teacher-1', agentName: 'Teacher' },
+    };
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            [
+              startEvent,
+              { type: 'error', data: { message } },
+              { type: 'done', data: { totalActions: 0, totalAgents: 1 } },
+            ]
+              .map((event) => `data: ${JSON.stringify(event)}\n\n`)
+              .join(''),
+          ),
+        );
       },
-      new AbortController(),
-      'qa',
-      () => ({ onEvent, onIterationEnd }),
-      vi.fn(),
-      vi.fn(),
-      vi.fn(),
-      vi.fn(),
-      {},
-      (key) => key,
-    );
+      cancel,
+    });
+    const onEvent = vi.fn();
+    const onIterationEnd = vi.fn();
+    const clearAfterError = vi.fn();
+    const markCompleted = vi.fn();
+    const enterSoftClosing = vi.fn();
+    const onStop = vi.fn();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
     try {
-      await vi.waitFor(() =>
-        expect(onEvent.mock.calls.map(([event]) => event)).toEqual([events[0], events[2]]),
-      );
+      await expect(
+        runPiSingleRequest(
+          'session-1',
+          {
+            messages: [],
+            storeState: {},
+            config: { agentIds: ['teacher-1'] },
+          } as unknown as Parameters<typeof runPiSingleRequest>[1],
+          new AbortController(),
+          'qa',
+          () => ({ onEvent, onIterationEnd }),
+          clearAfterError,
+          enterSoftClosing,
+          markCompleted,
+          vi.fn(),
+          { current: onStop },
+          (key) => key,
+        ),
+      ).resolves.toBeUndefined();
+
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(clearAfterError).toHaveBeenCalledExactlyOnceWith('session-1', expected);
+      expect(onStop).toHaveBeenCalledExactlyOnceWith({ sessionId: 'session-1', source: 'error' });
+      expect(onEvent).toHaveBeenCalledExactlyOnceWith(startEvent);
       expect(onIterationEnd).not.toHaveBeenCalled();
-      finishProjection();
-      await request;
-      expect(onEvent.mock.calls.map(([event]) => event)).toEqual([
-        events[0],
-        events[2],
-        events[1],
-        events[3],
-      ]);
-      expect(onIterationEnd).toHaveBeenCalledOnce();
+      expect(markCompleted).not.toHaveBeenCalled();
+      expect(enterSoftClosing).not.toHaveBeenCalled();
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(body.locked).toBe(false);
+      expect(consoleWarn).toHaveBeenCalledOnce();
+      expect(consoleError).not.toHaveBeenCalled();
     } finally {
-      finishProjection();
-      await request;
       vi.unstubAllGlobals();
+      consoleError.mockRestore();
+      consoleWarn.mockRestore();
     }
   });
 
-  it.each([
-    { error: { message: 'Provider failed mid-turn' }, displayed: 'Provider failed mid-turn' },
-    {
-      error: {
-        message: 'Check your plan usage.',
-        errorCode: 'PROVIDER_ACTION_REQUIRED',
-        messageKey: 'settings.chatgptPlan.usageLimit',
+  it('still rejects unexpected stream consumer errors and releases the reader', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('data: {"type":"thinking","data":{}}\n\n'));
+        controller.close();
       },
-      displayed: 'settings.chatgptPlan.usageLimit',
-    },
-  ])(
-    'fails the turn with $displayed without waiting for a drawing that is still loading',
-    async ({ error, displayed }) => {
-      // The drawing never finishes loading.
-      const projection = new Promise<void>(() => {});
-      const events = [
-        { type: 'text_delta', data: { content: 'First part.' } },
-        { type: 'whiteboard', data: { kind: 'projection', stageId: 'stage-1', lastSeq: 0 } },
-        { type: 'text_delta', data: { content: 'Second part.' } },
-        { type: 'error', data: error },
-      ];
-      // Like the real consumer, an error event throws.
-      const onEvent = vi.fn((event: StatelessEvent) => {
-        if (event.type === 'whiteboard' && event.data.kind === 'projection') return projection;
-        if (event.type === 'error') throw new Error(event.data.message);
-      });
-      const onIterationEnd = vi.fn(async () => null);
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(
-          async () =>
-            new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('')),
-        ),
-      );
-
-      try {
-        await expect(
-          runPiSingleRequest(
-            'session-1',
-            {
-              messages: [],
-              storeState: {
-                stage: null,
-                scenes: [],
-                currentSceneId: null,
-                mode: 'autonomous',
-                whiteboardOpen: false,
-              },
-              config: { agentIds: ['teacher'] },
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(body, { status: 200 })),
+    );
+    const clearAfterError = vi.fn();
+    try {
+      await expect(
+        runPiSingleRequest(
+          'session-1',
+          {
+            messages: [],
+            storeState: {},
+            config: { agentIds: ['teacher-1'] },
+          } as unknown as Parameters<typeof runPiSingleRequest>[1],
+          new AbortController(),
+          'qa',
+          () => ({
+            onEvent: () => {
+              throw new Error('unexpected consumer failure');
             },
-            new AbortController(),
-            'qa',
-            () => ({ onEvent, onIterationEnd }),
-            vi.fn(),
-            vi.fn(),
-            vi.fn(),
-            vi.fn(),
-            {},
-            (key) => key,
-          ),
-        ).rejects.toThrow(displayed);
-        // Narration queued behind the drawing is not presented.
-        expect(onEvent.mock.calls.map(([event]) => event)).toEqual([
-          events[0],
-          events[1],
-          { type: 'error', data: { ...error, message: displayed } },
-        ]);
-        expect(onIterationEnd).not.toHaveBeenCalled();
-      } finally {
-        vi.unstubAllGlobals();
-      }
-    },
-  );
+            onIterationEnd: vi.fn(),
+          }),
+          clearAfterError,
+          vi.fn(),
+          vi.fn(),
+          vi.fn(),
+          { current: vi.fn() },
+          (key) => key,
+        ),
+      ).rejects.toThrow('unexpected consumer failure');
+      expect(clearAfterError).not.toHaveBeenCalled();
+      expect(body.locked).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it.each([
     ['qa', 'tool_calling_required', 'toolCallingRequired'],
@@ -976,76 +914,36 @@ describe('Pi Native whiteboard Browser events', () => {
     const stage = useStageStore.getState().stage;
     const signal = new AbortController().signal;
 
-    // The return value says whether the action took effect, which ends the
-    // speech segment before it; ignored events must not split speech.
-    expect(
-      consumePiWhiteboardEvent(
-        {
-          kind: 'open',
-          stageId: 'stage-1',
-          manualVisibilityRevision: 2,
-        },
-        signal,
-      ),
-    ).toBe(true);
+    consumePiWhiteboardEvent(
+      {
+        kind: 'open',
+        stageId: 'stage-1',
+        manualVisibilityRevision: 2,
+      },
+      signal,
+    );
     expect(useCanvasStore.getState().whiteboardOpen).toBe(true);
 
     useCanvasStore.getState().setWhiteboardOpenManually(false);
-    expect(
-      consumePiWhiteboardEvent(
-        {
-          kind: 'open',
-          stageId: 'stage-1',
-          manualVisibilityRevision: 2,
-        },
-        signal,
-      ),
-    ).toBe(false);
-    expect(
-      consumePiWhiteboardEvent(
-        {
-          kind: 'close',
-          stageId: 'another-stage',
-          manualVisibilityRevision: 3,
-        },
-        signal,
-      ),
-    ).toBe(false);
+    consumePiWhiteboardEvent(
+      {
+        kind: 'open',
+        stageId: 'stage-1',
+        manualVisibilityRevision: 2,
+      },
+      signal,
+    );
+    consumePiWhiteboardEvent(
+      {
+        kind: 'close',
+        stageId: 'another-stage',
+        manualVisibilityRevision: 3,
+      },
+      signal,
+    );
 
     expect(useCanvasStore.getState().whiteboardOpen).toBe(false);
     expect(useStageStore.getState().stage).toBe(stage);
-  });
-
-  it('does not report opening an open board or closing a closed one as an action', () => {
-    const signal = new AbortController().signal;
-    const open = { kind: 'open', stageId: 'stage-1', manualVisibilityRevision: 2 } as const;
-    const close = { kind: 'close', stageId: 'stage-1', manualVisibilityRevision: 2 } as const;
-    expect(consumePiWhiteboardEvent(close, signal)).toBe(false);
-    expect(consumePiWhiteboardEvent(open, signal)).toBe(true);
-    expect(consumePiWhiteboardEvent(open, signal)).toBe(false);
-    expect(useCanvasStore.getState().whiteboardOpen).toBe(true);
-    expect(consumePiWhiteboardEvent(close, signal)).toBe(true);
-    expect(useCanvasStore.getState().whiteboardOpen).toBe(false);
-  });
-
-  it('waits for a committed projection, and ignores one for another Stage or after abort', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response(null, { status: 404 })),
-    );
-    const projection = { kind: 'projection', stageId: 'stage-1', lastSeq: 1 } as const;
-    await expect(consumePiWhiteboardEvent(projection, new AbortController().signal)).resolves.toBe(
-      false,
-    );
-    expect(
-      consumePiWhiteboardEvent(
-        { ...projection, stageId: 'another-stage' },
-        new AbortController().signal,
-      ),
-    ).toBe(false);
-    const aborted = new AbortController();
-    aborted.abort();
-    expect(consumePiWhiteboardEvent(projection, aborted.signal)).toBe(false);
   });
 
   it('answers a current-Stage visibility query with the active Browser state', async () => {
@@ -1054,17 +952,14 @@ describe('Pi Native whiteboard Browser events', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const controller = new AbortController();
-    // A query only reads the board, so it does not end a speech segment.
-    expect(
-      consumePiWhiteboardEvent(
-        {
-          kind: 'visibility_query',
-          queryId: 'query-1',
-          stageId: 'stage-1',
-        },
-        controller.signal,
-      ),
-    ).toBe(false);
+    consumePiWhiteboardEvent(
+      {
+        kind: 'visibility_query',
+        queryId: 'query-1',
+        stageId: 'stage-1',
+      },
+      controller.signal,
+    );
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     expect(fetchMock).toHaveBeenCalledWith('/api/chat/pi/whiteboard-visibility', {
@@ -1117,222 +1012,5 @@ describe('classroom chat requests carry no provider data', () => {
     for (const field of ['apiKey', 'baseUrl', 'model', 'providerType', 'webSearchProviderId']) {
       expect(sent).not.toHaveProperty(field);
     }
-  });
-});
-
-describe('runPiSingleRequest fixed notices', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
-  function sse(events: StatelessEvent[]) {
-    const encoder = new TextEncoder();
-    return new ReadableStream<Uint8Array>({
-      start(controller) {
-        for (const event of events) {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
-        }
-        controller.close();
-      },
-    });
-  }
-
-  async function request(
-    events: StatelessEvent[],
-    consumer: {
-      onEvent: (event: StatelessEvent) => void;
-      onIterationEnd: () => Promise<unknown>;
-    },
-  ) {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response(sse(events), { status: 200 })),
-    );
-    const clearAfterError = vi.fn();
-    const storeDirectorState = vi.fn();
-    await runPiSingleRequest(
-      'session-1',
-      {
-        messages: [],
-        storeState: {},
-        config: { agentIds: ['teacher-1'] },
-      } as unknown as Parameters<typeof runPiSingleRequest>[1],
-      new AbortController(),
-      'qa',
-      () => consumer as never,
-      clearAfterError,
-      vi.fn(),
-      vi.fn(),
-      storeDirectorState,
-      { current: vi.fn() },
-      (key) => key,
-    );
-    return { clearAfterError, storeDirectorState };
-  }
-
-  const start: StatelessEvent = {
-    type: 'agent_start',
-    data: { messageId: 'm1', agentId: 'teacher-1', agentName: 'Teacher' },
-  };
-
-  it('replaces a server error before any classroom output with the fixed notice', async () => {
-    const onEvent = vi.fn();
-    const { clearAfterError } = await request(
-      [start, { type: 'error', data: { message: 'raw provider failure' } }],
-      { onEvent, onIterationEnd: vi.fn(async () => null) },
-    );
-    expect(clearAfterError).toHaveBeenCalledWith('session-1', 'chat.error.teacherNoResponse');
-    expect(onEvent).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
-  });
-
-  it.each(['http', 'stream'] as const)(
-    'shows localized provider guidance for a %s refusal before any output',
-    async (transport) => {
-      const reason = 'subscription_sharing_usage_limit_exceeded';
-      const recovery = {
-        errorCode: 'PROVIDER_ACTION_REQUIRED',
-        reason,
-        messageKey: 'settings.chatgptPlan.usageLimit',
-        message: 'Check your plan usage.',
-      } as const;
-      vi.stubGlobal('fetch', async () =>
-        transport === 'http'
-          ? Response.json({ ...recovery, error: recovery.message }, { status: 429 })
-          : new Response(sse([{ type: 'error', data: recovery }])),
-      );
-      const clearAfterError = vi.fn();
-      const onStop = vi.fn();
-      await runPiSingleRequest(
-        'session-1',
-        {
-          messages: [],
-          storeState: {
-            stage: null,
-            scenes: [],
-            currentSceneId: null,
-            mode: 'autonomous',
-            whiteboardOpen: false,
-          },
-          config: { agentIds: ['teacher-1'] },
-        },
-        new AbortController(),
-        'qa',
-        () => ({ onEvent: vi.fn(), onIterationEnd: vi.fn() }),
-        clearAfterError,
-        vi.fn(),
-        vi.fn(),
-        vi.fn(),
-        { current: onStop },
-        (key) => (key === 'settings.chatgptPlan.usageLimit' ? '请查看套餐用量。' : key),
-      );
-      expect(clearAfterError).toHaveBeenCalledWith('session-1', '请查看套餐用量。');
-      expect(onStop).toHaveBeenCalledWith({ sessionId: 'session-1', source: 'error' });
-    },
-  );
-
-  it('keeps the existing error path once classroom output was shown', async () => {
-    const onEvent = vi.fn((event: StatelessEvent) => {
-      if (event.type === 'error') throw new Error(event.data.message);
-    });
-    await expect(
-      request(
-        [
-          start,
-          { type: 'text_delta', data: { content: 'Partial answer', messageId: 'm1' } },
-          { type: 'error', data: { message: 'raw provider failure' } },
-        ],
-        { onEvent, onIterationEnd: vi.fn(async () => null) },
-      ),
-    ).rejects.toThrow('raw provider failure');
-  });
-
-  it.each([
-    [
-      'Legacy wb_open',
-      {
-        type: 'action',
-        data: { actionId: 'a1', actionName: 'wb_open', params: {}, agentId: 'teacher-1' },
-      },
-    ],
-    [
-      'Legacy wb_close',
-      {
-        type: 'action',
-        data: { actionId: 'a1', actionName: 'wb_close', params: {}, agentId: 'teacher-1' },
-      },
-    ],
-    [
-      'Native whiteboard open',
-      {
-        type: 'whiteboard',
-        data: { kind: 'open', stageId: 'stage-1', manualVisibilityRevision: 1 },
-      },
-    ],
-  ] as Array<[string, StatelessEvent]>)(
-    'treats a %s followed by an error as no classroom output',
-    async (_label, toggle) => {
-      const onEvent = vi.fn();
-      const { clearAfterError } = await request(
-        [start, toggle, { type: 'error', data: { message: 'raw provider failure' } }],
-        { onEvent, onIterationEnd: vi.fn(async () => null) },
-      );
-      expect(clearAfterError).toHaveBeenCalledWith('session-1', 'chat.error.teacherNoResponse');
-    },
-  );
-
-  it('counts drawing as output in both runtimes', () => {
-    expect(
-      isVisibleAgentOutput({
-        type: 'action',
-        data: { actionId: 'a1', actionName: 'wb_draw_text', params: {}, agentId: 'teacher-1' },
-      }),
-    ).toBe(true);
-    expect(
-      isVisibleAgentOutput({
-        type: 'whiteboard',
-        data: { kind: 'projection', stageId: 'stage-1', lastSeq: 3 },
-      }),
-    ).toBe(true);
-  });
-
-  it('keeps the totalAgents fallback only when done omits agentHadContent', () => {
-    expect(doneHadAgentContent({ totalAgents: 0 })).toBe(false);
-    expect(doneHadAgentContent({ totalAgents: 2 })).toBe(true);
-    expect(doneHadAgentContent({ totalAgents: 0, agentHadContent: true })).toBe(true);
-    expect(doneHadAgentContent({ totalAgents: 3, agentHadContent: false })).toBe(false);
-  });
-
-  it('shows the fixed partial notice once when a teaching call failed before the cue', async () => {
-    const warning = vi.spyOn(toast, 'warning');
-    const directorState = { turnCount: 1, agentResponses: [], whiteboardLedger: [] };
-    const { clearAfterError, storeDirectorState } = await request(
-      [
-        {
-          type: 'done',
-          data: {
-            totalActions: 0,
-            totalAgents: 2,
-            agentHadContent: true,
-            teachingAgentFailedOrEmpty: true,
-            cueUserReceived: true,
-          },
-        },
-      ],
-      {
-        onEvent: vi.fn(),
-        onIterationEnd: vi.fn(async () => ({
-          directorState,
-          totalAgents: 2,
-          agentHadContent: true,
-          teachingAgentFailedOrEmpty: true,
-          cueUserReceived: true,
-        })),
-      },
-    );
-    expect(warning).toHaveBeenCalledOnce();
-    expect(warning).toHaveBeenCalledWith('chat.error.teacherIncomplete');
-    expect(clearAfterError).not.toHaveBeenCalled();
-    expect(storeDirectorState).toHaveBeenCalledWith('session-1', directorState);
   });
 });

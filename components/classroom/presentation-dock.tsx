@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { useASRAvailable } from '@/lib/hooks/use-asr-available';
 import { AvatarDisplay } from '@/components/ui/avatar-display';
-import { ClassroomMoment } from '@/components/classroom/interaction/classroom-moment';
+import { ProactiveCard } from '@/components/chat/proactive-card';
 import { PresentationSpeechOverlay } from '@/components/roundtable/presentation-speech-overlay';
 import { DEFAULT_USER_AVATAR } from '@/lib/constants/avatar-fallbacks';
 import type { AudioIndicatorState } from '@/components/roundtable/audio-indicator';
@@ -89,6 +89,8 @@ export interface PresentationDockProps extends Omit<
   readonly onDiscussionAutoSkip?: () => void;
   /** The card's countdown waits: its opener is still reading it out */
   readonly discussionCountdownHeld?: boolean;
+  /** The fullscreen element: the discussion card portals into the top layer */
+  readonly portalContainerRef: RefObject<HTMLElement | null>;
 }
 
 type PendingAction = 'text' | 'voice' | 'continue';
@@ -122,6 +124,7 @@ export function PresentationDock({
   onDiscussionSkip,
   onDiscussionAutoSkip,
   discussionCountdownHeld,
+  portalContainerRef,
   ...captionInput
 }: PresentationDockProps) {
   const { t } = useI18n();
@@ -226,7 +229,15 @@ export function PresentationDock({
   const dockAgent =
     (caption.activeRole === 'agent' && caption.speakingStudent) || offerAgent || null;
 
+  // The fullscreen element, read once mounted: the discussion card portals
+  // into the top layer (outside it the card would not show)
+  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    setPortalContainer(portalContainerRef.current);
+  }, [portalContainerRef]);
+
   const showDock = controlsVisible || !!discussionRequest || isCardVisible;
+  const dockRowRef = useRef<HTMLDivElement>(null);
   const isPaused = !!captionInput.isLivePaused || engineMode === 'paused';
 
   const toggleButton =
@@ -330,6 +341,7 @@ export function PresentationDock({
               className="pointer-events-auto"
             >
               <div
+                ref={dockRowRef}
                 data-testid="presentation-dock-row"
                 className="flex h-12 items-center gap-1.5 rounded-full border border-line bg-background/85 px-2 shadow-[0_8px_32px_rgba(0,0,0,0.08)] backdrop-blur-xl dark:shadow-[0_8px_32px_rgba(0,0,0,0.4)]"
               >
@@ -393,26 +405,25 @@ export function PresentationDock({
                 </span>
               </div>
               <AnimatePresence>
-                {discussionRequest && (
-                  <div
+                {discussionRequest && portalContainer && (
+                  <ProactiveCard
                     key={discussionRequest.id}
-                    className="pointer-events-auto absolute bottom-full right-0 mb-3 w-[min(20rem,90vw)] rounded-xl border border-line bg-background p-1 shadow-lg"
-                  >
-                    <ClassroomMoment
-                      action={discussionRequest}
-                      mode={engineMode === 'paused' ? 'paused' : 'playback'}
-                      agentName={offerAgent?.name}
-                      agentAvatar={offerAgent?.avatar}
-                      openedByTeacher={discussionAgent?.role === 'teacher'}
-                      offer={discussionOffer}
-                      autoSkip={discussionAutoSkip}
-                      countdownHeld={discussionCountdownHeld}
-                      onSkip={() => onDiscussionSkip?.()}
-                      onAutoSkip={() => (onDiscussionAutoSkip ?? onDiscussionSkip)?.()}
-                      onListen={() => onDiscussionStart?.(discussionRequest)}
-                      onAnswer={onDiscussionAnswer}
-                    />
-                  </div>
+                    action={discussionRequest}
+                    mode={engineMode === 'paused' ? 'paused' : 'playback'}
+                    anchorRef={dockRowRef}
+                    portalContainer={portalContainer}
+                    align="right"
+                    agentName={offerAgent?.name}
+                    agentAvatar={offerAgent?.avatar}
+                    openedByTeacher={discussionAgent?.role === 'teacher'}
+                    offer={discussionOffer}
+                    autoSkip={discussionAutoSkip}
+                    countdownHeld={discussionCountdownHeld}
+                    onSkip={() => onDiscussionSkip?.()}
+                    onAutoSkip={() => (onDiscussionAutoSkip ?? onDiscussionSkip)?.()}
+                    onListen={() => onDiscussionStart?.(discussionRequest)}
+                    onAnswer={onDiscussionAnswer}
+                  />
                 )}
               </AnimatePresence>
             </motion.div>

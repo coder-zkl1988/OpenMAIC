@@ -98,6 +98,7 @@ export function ContainBox({
     // frame for a bounded settle window after mount; `apply` publishes only on
     // change, so identical reads are free and there is no render churn.
     measure();
+    if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     // The frame is the host's sizing ancestor; watching it too catches a
@@ -155,7 +156,12 @@ export function ContainBox({
   return (
     <div
       ref={hostRef}
-      className="flex h-full min-h-0 w-full items-center justify-center overflow-hidden"
+      className={cn(
+        'flex h-full min-h-0 w-full items-center justify-center',
+        // A contain box always fits, so the host need not clip — the box's
+        // own shadow stays visible. Fill-width clips the extra height.
+        fit === 'fill-width' && 'overflow-hidden',
+      )}
     >
       <div
         className={cn('relative', className)}

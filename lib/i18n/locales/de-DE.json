@@ -317,7 +317,7 @@
     },
     "badge": {
       "qa": "Q&A",
-      "discussion": "Disk.",
+      "discussion": "Diskussion",
       "aside": "Assistenz",
       "lecture": "Vortrag",
       "asideClassmate": "Leises Gespräch"
@@ -912,7 +912,7 @@
       "count": "Anzahl: {{count}}",
       "editHint": "Zum Bearbeiten ein Mitglied anklicken",
       "personaLabel": "Persona",
-      "personaPlaceholder": "Persönlichkeit der Rolle, Lehrstil und Aufgaben beschreiben…",
+      "personaPlaceholder": "Diese Person beschreiben: Temperament, wie sie spricht, was sie schon weiß und noch nicht weiß, wann sie sich zu Wort meldet.",
       "noPersona": "Noch keine Persona",
       "unnamed": "Unbenannt",
       "teacherBadge": "Leitung",
@@ -920,7 +920,29 @@
       "moveDown": "Nach unten",
       "removeFromClass": "Aus dem Kurs entfernen",
       "aiClassmates": "KI-Mitlernende · {{count}}",
-      "addRole": "Rolle hinzufügen"
+      "addRole": "Rolle hinzufügen",
+      "upgrade": {
+        "action": "Als echte Menschen neu schreiben",
+        "actionHint": "Jede Persona als glaubwürdigen Menschen neu schreiben: Temperament, Sprechweise, Wissensstand. Jede Änderung wird vorher angezeigt.",
+        "loading": "Personas werden neu geschrieben…",
+        "previewTitle": "Vorschau der neuen Personas",
+        "previewHint": "Nur die Personas ändern sich; Namen, Avatare und Stimmen bleiben. Lässt sich danach rückgängig machen.",
+        "now": "Jetzt",
+        "rewritten": "Neu geschrieben",
+        "apply": "Übernehmen",
+        "failed": "Die Personas konnten nicht neu geschrieben werden. Bitte erneut versuchen.",
+        "invalid": "Diese Liste kann nicht neu geschrieben werden. Haben alle einen Namen und eine Rolle?"
+      },
+      "impact": {
+        "title": "Wo das Kursskript dieses Mitglied verwendet",
+        "moments": "Unterrichtsmomente, die {{name}} eröffnet: {{count}}",
+        "mentions": "Zeilen, die {{name}} erwähnen: {{count}}. Bereits erzeugte Erzählung und Stimme ändern sich nicht.",
+        "handToTeacher": "Lehrkraft eröffnen lassen",
+        "dropMoments": "Diese Momente auch entfernen",
+        "removeAnyway": "Trotzdem entfernen",
+        "renameMentions": "Zeilen, die noch „{{name}}“ sagen: {{count}}. Bereits erzeugte Erzählung und Stimme behalten den alten Namen.",
+        "renameAnyway": "Trotzdem umbenennen"
+      }
     },
     "elementRef": {
       "remove": "移除引用 {{label}}",
@@ -931,13 +953,14 @@
     "dock": {
       "elementRefHint": "Elementverweise – Elemente für die nächste Nachricht auswählen",
       "globalTools": "Globale Werkzeuge"
-    }
+    },
+    "proMode": "Pro"
   },
   "whiteboard": {
     "title": "Interaktives Whiteboard",
     "open": "Whiteboard öffnen",
     "clear": "Whiteboard leeren",
-    "minimize": "Whiteboard minimieren",
+    "minimize": "Zurück zu den Folien",
     "ready": "Das Whiteboard ist bereit",
     "readyHint": "Elemente erscheinen hier, wenn die KI sie hinzufügt",
     "clearSuccess": "Whiteboard erfolgreich geleert",
@@ -1331,7 +1354,8 @@
     "materialUploadFailed": "Hochladen von {{name}} fehlgeschlagen. Bitte versuche es erneut.",
     "materialTooLarge": "{{name}} ist zu groß: Ein Material darf höchstens {{size}} groß sein.",
     "courseMaterialDocumentLimit": "Dokumente und Bilder: bis zu {{size}} pro Datei",
-    "courseMaterialBundleLimit": "Bis zu {{count}} Dateien pro Kurs, insgesamt {{size}}"
+    "courseMaterialBundleLimit": "Bis zu {{count}} Dateien pro Kurs, insgesamt {{size}}",
+    "requirementLabel": "Lernwunsch"
   },
   "generation": {
     "qwenCloneNewGenerationHint": "Diese gespeicherte Stimme muss erneut geklont werden. Laden Sie in den Stimmeinstellungen eine geeignete Referenzaufnahme hoch, wählen Sie die neue Stimme und starten Sie eine neue Generierung. Ein erneuter Versuch dieses pausierten Laufs verwendet weiterhin die ursprüngliche Stimme.",
@@ -1504,11 +1528,11 @@
     "required": "Erforderlich",
     "agentNames": {
       "default-1": "KI-Lehrkraft",
-      "default-2": "KI-Assistent",
-      "default-3": "Klassenclown",
+      "default-2": "KI-Assistentin",
+      "default-3": "Klassenclownin",
       "default-4": "Neugieriger Geist",
       "default-5": "Mitschreiber",
-      "default-6": "Denker"
+      "default-6": "Denkerin"
     },
     "agentRoles": {
       "teacher": "Lehrkraft",
@@ -1516,12 +1540,12 @@
       "student": "Lernender"
     },
     "agentDescriptions": {
-      "default-1": "Leitet den Unterricht mit klaren und strukturierten Erklärungen",
-      "default-2": "Unterstützt beim Lernen und verdeutlicht wichtige Punkte",
-      "default-3": "Bringt Humor und Schwung in den Kurs",
-      "default-4": "Ist stets neugierig und fragt gern, warum und wie etwas funktioniert",
-      "default-5": "Hält Unterrichtsnotizen gewissenhaft fest und ordnet sie",
-      "default-6": "Denkt gründlich nach und ergründet den Kern der Themen"
+      "default-1": "Ruhiger, herzlicher Lehrer, der Schritt für Schritt erklärt und die Klasse gern raten lässt",
+      "default-2": "Hilfsbereite Tutorin, die dir einen Tipp gibt, wenn du feststeckst",
+      "default-3": "Lebhafte Spaßmacherin, die ihre erste Idee sofort ausspricht",
+      "default-4": "Wissbegieriger Schüler, der immer nach dem Warum fragt",
+      "default-5": "Sorgfältiger Mitschreiber, der jeden Schritt nachprüft",
+      "default-6": "Stille Denkerin, die fragt: „Aber was wäre, wenn …?“"
     },
     "close": "Schließen",
     "providerNames": {
@@ -3037,7 +3061,9 @@
     "avatarHint": "Dein Avatar erscheint in Diskussionsrunden und Chats im Kurs",
     "fileTooLarge": "Das Bild ist zu groß – wähle bitte eines unter 5 MB",
     "invalidFileType": "Bitte wähle eine Bilddatei aus",
-    "editTooltip": "Zum Bearbeiten des Profils klicken"
+    "editTooltip": "Zum Bearbeiten des Profils klicken",
+    "avatarOption": "Avatar {{n}}",
+    "edit": "Profil bearbeiten"
   },
   "media": {
     "imageCapability": "Bildgenerierung",
@@ -4146,5 +4172,11 @@
     "orderPaid": "Bezahlt",
     "orderFailed": "Fehlgeschlagen",
     "orderPending": "Ausstehend"
+  },
+  "quizReview": {
+    "topic": "Schauen wir uns die falsch beantworteten Fragen an: {{questions}}",
+    "question": "Frage {{n}} „{{text}}“",
+    "separator": "; ",
+    "more": " und {{count}} weitere"
   }
 }

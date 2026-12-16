@@ -278,23 +278,9 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
     // Mentions are a routing hint, never an authority boundary. Keep only
     // roster members resolved for this request so a forged id cannot make the
     // director address an agent outside the classroom.
-    const requestedAddressedAgentIds = body.config.addressedAgentIds;
-    if (
-      requestedAddressedAgentIds !== undefined &&
-      (!Array.isArray(requestedAddressedAgentIds) ||
-        requestedAddressedAgentIds.length > 8 ||
-        requestedAddressedAgentIds.some(
-          (id) => typeof id !== 'string' || id.trim().length === 0 || id !== id.trim(),
-        ) ||
-        new Set(requestedAddressedAgentIds).size !== requestedAddressedAgentIds.length)
-    ) {
-      return apiError(
-        'INVALID_REQUEST',
-        400,
-        'config.addressedAgentIds must be an array of at most 8 unique, non-empty strings',
-      );
-    }
-    boundClassroomContext(body);
+    const adjustedFields = boundClassroomContext(body);
+    if (adjustedFields.length)
+      log.warn(`Pi request context adjusted: ${adjustedFields.join(', ')}`);
     const agentConfigs = resolveAgentConfigs(body);
     if (
       body.config.asideToLecture &&
@@ -323,7 +309,7 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
       );
     }
 
-    const addressedAgentIds = (requestedAddressedAgentIds ?? []).filter((id) =>
+    const addressedAgentIds = body.config.addressedAgentIds?.filter((id) =>
       resolvedAgentIds.has(id),
     );
     const classroomContext = sanitizeClassroomContext(body.config.classroomContext);
@@ -331,7 +317,7 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
       ...body,
       config: {
         ...body.config,
-        addressedAgentIds,
+        addressedAgentIds: addressedAgentIds?.length ? addressedAgentIds : undefined,
         classroomContext,
       },
     };

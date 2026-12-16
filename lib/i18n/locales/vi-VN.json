@@ -316,8 +316,8 @@
       }
     },
     "badge": {
-      "qa": "HỎI ĐÁP",
-      "discussion": "THẢO LUẬN",
+      "qa": "Hỏi đáp",
+      "discussion": "Thảo luận",
       "aside": "Trợ lý",
       "lecture": "GIẢNG",
       "asideClassmate": "Trao đổi nhỏ"
@@ -912,7 +912,7 @@
       "count": "{{count}} thành viên",
       "editHint": "Bấm vào một thành viên để sửa",
       "personaLabel": "Nhân vật",
-      "personaPlaceholder": "Mô tả tính cách, phong cách giảng dạy và nhiệm vụ của vai này...",
+      "personaPlaceholder": "Mô tả người này: tính cách, cách nói chuyện, đã biết gì và chưa biết gì, khi nào thì lên tiếng.",
       "noPersona": "Chưa có mô tả nhân vật",
       "unnamed": "Chưa đặt tên",
       "teacherBadge": "Chủ trì",
@@ -920,7 +920,29 @@
       "moveDown": "Chuyển xuống",
       "removeFromClass": "Bỏ khỏi lớp",
       "aiClassmates": "Bạn học AI · {{count}}",
-      "addRole": "Thêm vai"
+      "addRole": "Thêm vai",
+      "upgrade": {
+        "action": "Viết lại thành người thật",
+        "actionHint": "Viết lại mỗi mô tả nhân vật thành một người đáng tin: tính cách, cách nói, những gì họ biết. Bạn xem trước mọi thay đổi trước khi áp dụng.",
+        "loading": "Đang viết lại mô tả nhân vật…",
+        "previewTitle": "Xem trước mô tả nhân vật mới",
+        "previewHint": "Chỉ mô tả nhân vật thay đổi; tên, ảnh đại diện và giọng nói giữ nguyên. Có thể hoàn tác sau khi áp dụng.",
+        "now": "Hiện tại",
+        "rewritten": "Sau khi viết lại",
+        "apply": "Áp dụng",
+        "failed": "Không viết lại được mô tả nhân vật. Vui lòng thử lại.",
+        "invalid": "Không thể viết lại danh sách này. Hãy kiểm tra mỗi người đều có tên và vai trò."
+      },
+      "impact": {
+        "title": "Những chỗ kịch bản khóa học dùng thành viên này",
+        "moments": "Khoảnh khắc lớp học do {{name}} mở đầu: {{count}}",
+        "mentions": "Lời thoại nhắc đến {{name}}: {{count}}. Lời dẫn và giọng nói đã tạo sẽ không thay đổi.",
+        "handToTeacher": "Để giáo viên mở đầu",
+        "dropMoments": "Xóa luôn các khoảnh khắc này",
+        "removeAnyway": "Vẫn xóa khỏi lớp",
+        "renameMentions": "Lời thoại vẫn gọi “{{name}}”: {{count}}. Lời dẫn và giọng nói đã tạo vẫn giữ tên cũ.",
+        "renameAnyway": "Vẫn đổi tên"
+      }
     },
     "elementRef": {
       "remove": "移除引用 {{label}}",
@@ -931,13 +953,14 @@
     "dock": {
       "elementRefHint": "Tham chiếu phần tử — chọn phần tử để gửi kèm tin nhắn tiếp theo",
       "globalTools": "Công cụ chung"
-    }
+    },
+    "proMode": "Pro"
   },
   "whiteboard": {
     "title": "Bảng tương tác",
     "open": "Mở bảng",
     "clear": "Xóa bảng",
-    "minimize": "Thu nhỏ bảng",
+    "minimize": "Quay lại bài giảng",
     "ready": "Bảng đã sẵn sàng",
     "readyHint": "Các phần tử sẽ hiện ở đây khi AI thêm vào",
     "clearSuccess": "Đã xóa bảng",
@@ -1331,7 +1354,8 @@
     "materialUploadFailed": "Tải lên {{name}} thất bại. Vui lòng thử lại.",
     "materialTooLarge": "{{name}} quá lớn: mỗi tài liệu tối đa {{size}}.",
     "courseMaterialDocumentLimit": "Tài liệu và hình ảnh: tối đa {{size}} mỗi tệp",
-    "courseMaterialBundleLimit": "Tối đa {{count}} tệp mỗi khóa học, tổng cộng {{size}}"
+    "courseMaterialBundleLimit": "Tối đa {{count}} tệp mỗi khóa học, tổng cộng {{size}}",
+    "requirementLabel": "Nhu cầu học tập"
   },
   "generation": {
     "qwenCloneNewGenerationHint": "Giọng đã lưu này cần được nhân bản lại. Hãy tải âm thanh tham chiếu phù hợp lên phần cài đặt giọng nói, chọn giọng mới rồi bắt đầu một lần tạo mới. Thử lại tác vụ đang tạm dừng vẫn dùng giọng ban đầu.",
@@ -1516,12 +1540,12 @@
       "student": "Sinh viên"
     },
     "agentDescriptions": {
-      "default-1": "Giảng viên chính, giảng rõ ràng và có hệ thống",
-      "default-2": "Hỗ trợ học tập và làm rõ các ý quan trọng",
-      "default-3": "Mang lại tiếng cười và không khí sôi nổi cho lớp",
-      "default-4": "Luôn tò mò, thích hỏi tại sao và như thế nào",
-      "default-5": "Chăm chỉ ghi chép và sắp xếp bài học",
-      "default-6": "Suy nghĩ sâu và tìm hiểu bản chất vấn đề"
+      "default-1": "Thầy giáo điềm tĩnh, ấm áp, giảng từng bước và hay cho cả lớp đoán trước",
+      "default-2": "Trợ giảng nhiệt tình, đưa gợi ý khi bạn bị kẹt",
+      "default-3": "Cô bạn vui nhộn, hay buột miệng nói ý đầu tiên",
+      "default-4": "Cậu bạn tò mò, lúc nào cũng hỏi tại sao",
+      "default-5": "Người ghi chép cẩn thận, kiểm tra lại từng bước",
+      "default-6": "Cô bạn trầm lặng, hay hỏi \"nhưng nếu… thì sao?\""
     },
     "close": "Đóng",
     "providerNames": {
@@ -3037,7 +3061,9 @@
     "avatarHint": "Ảnh đại diện của bạn sẽ hiện trong phần thảo luận và trò chuyện của lớp",
     "fileTooLarge": "Ảnh quá lớn — vui lòng chọn ảnh dưới 5 MB",
     "invalidFileType": "Vui lòng chọn một tệp ảnh",
-    "editTooltip": "Bấm để sửa trang cá nhân"
+    "editTooltip": "Bấm để sửa trang cá nhân",
+    "avatarOption": "Ảnh đại diện {{n}}",
+    "edit": "Chỉnh sửa hồ sơ"
   },
   "media": {
     "imageCapability": "Tạo ảnh",
@@ -4146,5 +4172,11 @@
     "orderPaid": "Đã thanh toán",
     "orderFailed": "Thất bại",
     "orderPending": "Đang chờ"
+  },
+  "quizReview": {
+    "topic": "Cùng xem lại những câu bạn làm sai: {{questions}}",
+    "question": "Câu {{n}} “{{text}}”",
+    "separator": "; ",
+    "more": " và {{count}} câu khác"
   }
 }

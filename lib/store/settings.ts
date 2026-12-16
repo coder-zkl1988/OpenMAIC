@@ -30,9 +30,20 @@ import {
   type LegacyModelSettingsState,
 } from '@/lib/legacy-browser-import/model-settings';
 import { keepUnimported } from '@/lib/legacy-browser-import/model-settings-unimported';
+import {
+  AUTO_AGENT_COUNT_MAX,
+  AUTO_AGENT_COUNT_MIN,
+  isClassAtmosphere,
+  type ClassAtmosphere,
+} from '@/lib/orchestration/persona-guide';
 
 /** Persisted-blob version for zustand's `persist` `migrate` ladder. */
 const SETTINGS_PERSIST_VERSION = 8;
+
+/** The interaction panel's default width, and its floor after the v6 migration */
+export const DEFAULT_CHAT_AREA_WIDTH = 360;
+/** The interaction panel's drag-resize ceiling (chat-area.tsx MAX_WIDTH) */
+const MAX_CHAT_AREA_WIDTH = 560;
 
 /**
  * Bound after the store exists; see `onWriteRefused` for why it is not inlined.
@@ -118,12 +129,38 @@ export interface SettingsState {
   ttsVolume: number; // 0-1, actual volume level
   autoPlayLecture: boolean;
   playbackSpeed: PlaybackSpeed;
+  /**
+   * While the lecture plays, a question (typed, 举手 or voice) goes to the
+   * classroom's teaching assistant, who answers in the interaction panel
+   * while the teacher keeps lecturing. Off, or without an assistant: the
+   * teacher pauses at the end of the line and answers.
+   */
   assistantAnswersDuringLecture: boolean;
+  /**
+   * The teacher may call on the learner by name with a direct question, as
+   * on a classmate. Off (the default): nobody singles the learner out; a
+   * question the teacher puts to the whole class still reaches them.
+   */
+  teacherMayCallOnLearner: boolean;
 
   // Agent settings
   selectedAgentIds: string[];
   agentMode: 'preset' | 'auto';
+  /** Auto mode: the class size the learner picked, teacher included (see autoAgentCountSet) */
   autoAgentCount: number;
+  /**
+   * The learner picked `autoAgentCount` (I28). Off (the default, and every
+   * blob from before the choice existed, whose 3 nobody chose): the model
+   * decides how many classmates a course gets.
+   */
+  autoAgentCountSet: boolean;
+  /**
+   * Auto mode: what kind of classmates are generated (I28) — it only
+   * describes the people when their personas are written. Never stored with
+   * a course, and never sent to the classroom or the lecture. Unset: no
+   * preference.
+   */
+  classAtmosphere?: ClassAtmosphere;
   /**
    * Per-agent voice picks made in the AgentBar, keyed by agent id. Lives here
    * (persisted) rather than on registry AgentConfig records because default
@@ -180,11 +217,15 @@ export interface SettingsState {
   setAutoPlayLecture: (autoPlay: boolean) => void;
   setPlaybackSpeed: (speed: PlaybackSpeed) => void;
   setAssistantAnswersDuringLecture: (enabled: boolean) => void;
+  setTeacherMayCallOnLearner: (enabled: boolean) => void;
 
   // Agent actions
   setSelectedAgentIds: (ids: string[]) => void;
   setAgentMode: (mode: 'preset' | 'auto') => void;
-  setAutoAgentCount: (count: number) => void;
+  /** Pick the class size (teacher included), or `null` to let the model decide */
+  setAutoAgentCount: (count: number | null) => void;
+  /** Pick the kind of class, or `undefined` for no preference */
+  setClassAtmosphere: (atmosphere: ClassAtmosphere | undefined) => void;
   /** Set (or clear, with `undefined`) the persisted voice pick for one agent. */
   setAgentVoiceOverride: (agentId: string, voice: AgentVoiceOverride | undefined) => void;
   setAgentSelectionIsUserSet: (isUserSet: boolean) => void;
@@ -221,9 +262,12 @@ const PERSISTED_FIELDS = [
   'autoPlayLecture',
   'playbackSpeed',
   'assistantAnswersDuringLecture',
+  'teacherMayCallOnLearner',
   'selectedAgentIds',
   'agentMode',
   'autoAgentCount',
+  'autoAgentCountSet',
+  'classAtmosphere',
   'agentVoiceOverrides',
   'agentSelectionIsUserSet',
   'parkedPresetAgentIds',
@@ -285,6 +329,52 @@ export function migrateSettingsToV5(
   return next;
 }
 
+/**
+ * The version 6 migration (the classroom redesign): both side panels open
+ * once, because the conversation (and soon the composer) lives in the
+ * interaction panel, and that panel is at least its new 360px default wide.
+ * Collapsing afterwards persists as before.
+ */
+export function migrateSettingsToV6(
+  persisted: Partial<PersistedSettings>,
+): Partial<PersistedSettings> {
+  const width =
+    typeof persisted.chatAreaWidth === 'number' && Number.isFinite(persisted.chatAreaWidth)
+      ? persisted.chatAreaWidth
+      : DEFAULT_CHAT_AREA_WIDTH;
+  return {
+    ...persisted,
+    sidebarCollapsed: false,
+    chatAreaCollapsed: false,
+    chatAreaWidth: Math.min(MAX_CHAT_AREA_WIDTH, Math.max(DEFAULT_CHAT_AREA_WIDTH, width)),
+  };
+}
+
+/** A class size the generation run accepts: a whole number within its bounds */
+export function clampAutoAgentCount(count: number): number {
+  const whole = Number.isFinite(count) ? Math.round(count) : AUTO_AGENT_COUNT_MIN;
+  return Math.min(AUTO_AGENT_COUNT_MAX, Math.max(AUTO_AGENT_COUNT_MIN, whole));
+}
+
+/**
+ * The class the learner asked an auto-generated roster for (I28), as a
+ * generation run's `agents` takes it in auto mode: the size only once the
+ * learner picked one (else the model decides), the atmosphere only when set
+ * and known. Both are checked here, so the run never refuses them.
+ */
+export function autoClassRequest(
+  settings: Pick<SettingsState, 'autoAgentCount' | 'autoAgentCountSet' | 'classAtmosphere'>,
+): { count?: number; atmosphere?: ClassAtmosphere } {
+  return {
+    ...(settings.autoAgentCountSet && typeof settings.autoAgentCount === 'number'
+      ? { count: clampAutoAgentCount(settings.autoAgentCount) }
+      : {}),
+    ...(isClassAtmosphere(settings.classAtmosphere)
+      ? { atmosphere: settings.classAtmosphere }
+      : {}),
+  };
+}
+
 /** Set when a load staged kept model settings: the store writes itself back without them. */
 let stagedOnLoad = false;
 
@@ -307,12 +397,18 @@ export const useSettingsStore = create<SettingsState>()(
       ttsVolume: 1,
       autoPlayLecture: false,
       playbackSpeed: 1,
+      // Blobs persisted before this field pick it up through merge
       assistantAnswersDuringLecture: true,
+      // Off until the casting stats say otherwise (I10.5); older blobs merge it in
+      teacherMayCallOnLearner: false,
 
       // Agents
       selectedAgentIds: ['default-1', 'default-2', 'default-3'],
       agentMode: 'auto' as const,
       autoAgentCount: 3,
+      // Older blobs merge these in: the model keeps deciding, no class preference
+      autoAgentCountSet: false,
+      classAtmosphere: undefined,
       agentVoiceOverrides: {},
       agentSelectionIsUserSet: false,
       // Blobs persisted before these fields pick them up through merge
@@ -325,7 +421,7 @@ export const useSettingsStore = create<SettingsState>()(
       sidebarCollapsed: false,
       sidebarWidth: 220,
       chatAreaCollapsed: false,
-      chatAreaWidth: 320,
+      chatAreaWidth: DEFAULT_CHAT_AREA_WIDTH,
       dockHeight: DOCK_DEFAULT_HEIGHT,
       dockCollapsed: false,
 
@@ -351,10 +447,18 @@ export const useSettingsStore = create<SettingsState>()(
       setPlaybackSpeed: (speed) => set({ playbackSpeed: speed }),
       setAssistantAnswersDuringLecture: (enabled) =>
         set({ assistantAnswersDuringLecture: enabled }),
+      setTeacherMayCallOnLearner: (enabled) => set({ teacherMayCallOnLearner: enabled }),
 
       setSelectedAgentIds: (ids) => set({ selectedAgentIds: ids }),
       setAgentMode: (mode) => set({ agentMode: mode }),
-      setAutoAgentCount: (count) => set({ autoAgentCount: count }),
+      setAutoAgentCount: (count) =>
+        set(
+          count === null
+            ? { autoAgentCountSet: false }
+            : { autoAgentCount: clampAutoAgentCount(count), autoAgentCountSet: true },
+        ),
+      setClassAtmosphere: (atmosphere) =>
+        set({ classAtmosphere: isClassAtmosphere(atmosphere) ? atmosphere : undefined }),
       setAgentVoiceOverride: (agentId, voice) =>
         set((state) => {
           const next = { ...state.agentVoiceOverrides };
@@ -407,7 +511,8 @@ export const useSettingsStore = create<SettingsState>()(
       migrate: (persistedState: unknown, version: number) => {
         const state = { ...((persistedState as Record<string, unknown> | null) ?? {}) };
         // v4 → v5: model settings move to the server (RFC #1701).
-        const next = version < 5 ? migrateSettingsToV5(state, version) : pickPersisted(state);
+        const v5 = version < 5 ? migrateSettingsToV5(state, version) : pickPersisted(state);
+        const next = version < 6 ? migrateSettingsToV6(v5) : v5;
         // v6 → v7: Learn and Edit share one page list. Its fold is the Learn one
         // (`sidebarCollapsed`); only Edit ever remembered a width.
         if (version < 7 && typeof state.editRailWidth === 'number') {

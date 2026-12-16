@@ -15,6 +15,7 @@ interface SpeechButtonProps {
   className?: string;
   disabled?: boolean;
   size?: 'sm' | 'md';
+  shape?: 'circle' | 'rounded';
   /** Keep browser-native ASR active until the user manually stops it. */
   continuous?: boolean;
   /** Hide the idle control without unmounting an active recorder. */
@@ -35,6 +36,7 @@ export function SpeechButton({
   className,
   disabled,
   size = 'sm',
+  shape = 'rounded',
   continuous,
   hiddenWhenIdle = false,
 }: SpeechButtonProps) {
@@ -114,14 +116,20 @@ export function SpeechButton({
           type="button"
           data-state={active ? 'active' : 'idle'}
           aria-label={label}
+          aria-pressed={isRecording}
           disabled={isDisabled || isProcessing}
           onClick={handleClick}
           className={cn(
-            'relative flex items-center justify-center rounded-lg transition-all duration-200 shrink-0 cursor-pointer',
+            'relative flex items-center justify-center transition-all duration-200 shrink-0 cursor-pointer',
+            shape === 'circle' ? 'rounded-full' : 'rounded-lg',
             sizeClasses,
-            active
-              ? 'bg-violet-500/90 dark:bg-violet-600/80 text-white shadow-[0_0_12px_rgba(139,92,246,0.45)] dark:shadow-[0_0_12px_rgba(139,92,246,0.3)]'
-              : 'text-muted-foreground/60 hover:text-muted-foreground hover:bg-muted/80',
+            shape === 'circle'
+              ? active
+                ? 'bg-primary text-primary-foreground'
+                : 'text-icon hover:text-fg hover:bg-subtle'
+              : active
+                ? 'bg-violet-500/90 dark:bg-violet-600/80 text-white shadow-[0_0_12px_rgba(139,92,246,0.45)] dark:shadow-[0_0_12px_rgba(139,92,246,0.3)]'
+                : 'text-muted-foreground/60 hover:text-muted-foreground hover:bg-muted/80',
             isDisabled && 'opacity-40 pointer-events-none',
             className,
           )}

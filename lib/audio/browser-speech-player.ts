@@ -198,6 +198,10 @@ export class BrowserSpeechPlayer {
   }
 
   /** A line is in progress, playing or paused. */
+  progress(): number {
+    return this.sentences.length ? this.index / this.sentences.length : 0;
+  }
+
   hasActiveSpeech(): boolean {
     return this.active;
   }

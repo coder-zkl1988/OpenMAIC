@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { DEFAULT_STUDENT_AVATAR, DEFAULT_TEACHER_AVATAR } from './constants';
 import { AvatarDisplay } from '@/components/ui/avatar-display';
-import type { ChatAreaRef, SpeechSource } from '@/components/chat/chat-area';
+import type { RevealSpeech, SpeechSource } from '@/components/chat/chat-area';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import type { Participant } from '@/lib/types/roundtable';
@@ -66,7 +66,7 @@ export function MobileRoundtable({
   readonly speakerName: string;
   readonly speech: string;
   readonly speechSource: SpeechSource;
-  readonly onRevealSpeech?: ChatAreaRef['revealSpeech'];
+  readonly onRevealSpeech?: RevealSpeech;
   readonly status: string;
   readonly input: string;
   readonly onInput: (value: string) => void;

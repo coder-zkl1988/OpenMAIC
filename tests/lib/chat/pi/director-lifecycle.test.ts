@@ -1166,7 +1166,7 @@ describe('Pi Director after a failed teaching call', () => {
       let turn = 0;
       mocks.streamLLM.mockImplementation((p, source) => {
         if (source !== 'pi-chat-director') {
-          if (JSON.stringify(p).includes('Student')) return speech('A student reaction');
+          if (JSON.stringify(p).includes('You are Student.')) return speech('A student reaction');
           throw new Error('provider down');
         }
         turn++;

@@ -1,6 +1,31 @@
 import type { Scene, SceneType, QuizContent } from '@/lib/types/stage';
 import { gradeChoiceQuestions } from '@/lib/quiz/grading';
 
+export interface ResolvedCompleteSummary {
+  scenes: Scene[];
+  summary: CompleteSummary;
+}
+
+export function pendingCompleteSummary(scenes: Scene[]): CompleteSummary {
+  return {
+    countsByType: scenes.reduce<CompleteSummary['countsByType']>((counts, scene) => {
+      counts[scene.type] = (counts[scene.type] ?? 0) + 1;
+      return counts;
+    }, {}),
+    quiz: null,
+    unattemptedQuizIds: [],
+    firstWrongQuizId: null,
+  };
+}
+
+/** Never render a completed summary produced for a different scenes snapshot. */
+export function completeSummaryForScenes(
+  scenes: Scene[],
+  resolved: ResolvedCompleteSummary,
+): CompleteSummary {
+  return resolved.scenes === scenes ? resolved.summary : pendingCompleteSummary(scenes);
+}
+
 export interface CompleteSummary {
   countsByType: Partial<Record<SceneType, number>>;
   /** Graded results only; null when nothing has been graded. */

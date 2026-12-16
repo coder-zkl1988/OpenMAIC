@@ -35,7 +35,7 @@ import {
 import { cn } from '@/lib/utils';
 import type { AudioIndicatorState } from './audio-indicator';
 import { CanvasToolbar } from '@/components/canvas/canvas-toolbar';
-import type { ChatAreaRef } from '@/components/chat/chat-area';
+import type { RevealSpeech } from '@/components/chat/chat-area';
 import { MobileRoundtable } from './mobile-roundtable';
 import { useAudioRecorder } from '@/lib/hooks/use-audio-recorder';
 import { useI18n } from '@/lib/hooks/use-i18n';
@@ -77,7 +77,7 @@ interface RoundtableProps {
   readonly mobileComposerHost?: HTMLElement | null;
   readonly mobileQuickReplyHost?: HTMLElement | null;
   /** Mobile classroom tabs, rendered between the playback toolbar and the roundtable. */
-  readonly onRevealSpeech?: ChatAreaRef['revealSpeech'];
+  readonly onRevealSpeech?: RevealSpeech;
   readonly onQuestionFocus?: () => void;
   readonly mobileNav?: ReactNode;
   readonly mobileFocused?: boolean;
@@ -1336,7 +1336,6 @@ export function Roundtable({
                       agentColor={presentationDiscussionAgentConfig?.color}
                       onSkip={() => onDiscussionSkip?.()}
                       onListen={() => onDiscussionStart?.(discussionRequest)}
-                      onTogglePause={() => onPlayPause?.()}
                     />
                   )}
                 </AnimatePresence>
@@ -1588,7 +1587,6 @@ export function Roundtable({
                         agentColor={getAgentConfig(teacherParticipant?.id || '')?.color}
                         onSkip={() => onDiscussionSkip?.()}
                         onListen={() => onDiscussionStart?.(discussionRequest)}
-                        onTogglePause={() => onPlayPause?.()}
                       />
                     )}
                 </AnimatePresence>
@@ -2417,7 +2415,6 @@ export function Roundtable({
                         agentColor={agentConfig?.color}
                         onSkip={() => onDiscussionSkip?.()}
                         onListen={() => onDiscussionStart?.(discussionRequest)}
-                        onTogglePause={() => onPlayPause?.()}
                       />
                     );
                   })()}

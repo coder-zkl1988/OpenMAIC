@@ -42,39 +42,10 @@ async function seedDatabase(page: import('@playwright/test').Page): Promise<stri
     },
   });
   const titles = ['基本概念', '光反应', '暗反应'];
-  const scripts = [
-    [
-      {
-        id: 'teacher-narration',
-        type: 'speech',
-        text: 'What happens to the energy absorbed by each leaf? '.repeat(18),
-      },
-    ],
-    [
-      { id: 'open-board', type: 'wb_open' },
-      {
-        id: 'draw-board',
-        type: 'wb_draw_text',
-        x: 60,
-        y: 100,
-        content: 'Light energy becomes chemical energy',
-      },
-      { id: 'narrate-board', type: 'speech', text: 'Follow the energy on the board. '.repeat(6) },
-      { id: 'close-board', type: 'wb_close' },
-    ],
-    [
-      {
-        id: 'whole-class-question',
-        type: 'discussion',
-        topic: 'How would you explain the role of light?',
-      },
-    ],
-  ];
   await seedServerDocument(page, {
     stage: {
       id: stageId,
       name: '光合作用',
-      agentIds: ['default-1', 'default-2', 'default-3'],
       description: '',
       style: 'professional',
       createdAt: now,
@@ -87,7 +58,6 @@ async function seedDatabase(page: import('@playwright/test').Page): Promise<stri
       title,
       order,
       content: makeSlideContent(title, String(order)),
-      actions: scripts[order],
       createdAt: now,
       updatedAt: now,
     })),
@@ -122,156 +92,142 @@ test.describe('Classroom Interaction', () => {
     await expect(page.getByRole('heading', { name: '光反应' })).toBeVisible();
   });
 
-  test('opens the interaction panel with the classroom and preserves the addressed draft', async ({
+  test('keeps the panel composer in view, caps a long draft and keeps it across Escape', async ({
     page,
   }) => {
-    await new ClassroomPage(page).goto(stageId);
-    const roster = page.getByTestId('participants');
-    const composer = page.getByTestId('classroom-composer');
-    const question = composer.getByRole('textbox');
-    await expect(roster).toBeVisible();
-    await expect(question).toBeVisible();
-    await expect(page.getByTestId('caption-strip')).toBeVisible();
-    await roster
-      .locator('[data-agent-id="default-3"][data-testid="classmate-card-trigger"]')
-      .click();
-    await expect(page.getByTestId('classmate-card-intro')).toBeVisible();
-    await page.getByTestId('classmate-card-ask').click();
-    await expect(question).toHaveValue(/^@.+ /);
-    await expect(question).toBeFocused();
-    await question.fill('@');
-    await expect(page.getByTestId('agent-mention-menu')).toBeVisible();
-    await page.getByTestId('agent-mention-option').first().click();
-    await expect(question).toHaveValue(/^@.+ /);
-    const beforeFullscreen = await question.inputValue();
-    await page
-      .getByTestId('control-bar')
-      .getByRole('button', { name: 'Fullscreen', exact: true })
-      .click();
-    const dock = page.getByTestId('presentation-dock');
-    await expect(dock).toBeVisible();
-    await page.keyboard.press('t');
-    await expect(dock.getByRole('textbox')).toHaveValue(beforeFullscreen);
-    await dock.getByRole('textbox').fill(beforeFullscreen + 'Observation');
-    await dock.getByRole('button', { name: 'Exit Fullscreen', exact: true }).click();
-    await expect(dock).toHaveCount(0);
-    await expect(question).toBeVisible();
-    await expect(question).toHaveValue(beforeFullscreen + 'Observation');
-    const draft = (await question.inputValue()) + Array(24).fill('A longer question').join('\n');
-    await question.fill(draft);
-    await expect
-      .poll(() => question.evaluate((el) => el.scrollHeight > el.clientHeight))
-      .toBe(true);
-    await page.getByRole('button', { name: 'Collapse interaction panel' }).click();
-    await expect(question).toBeHidden();
-    await page.getByTestId('open-classroom-interaction').click();
-    await expect(question).toHaveValue(draft);
-    await page.getByTestId('whiteboard-toggle').click();
-    await expect(page.getByTestId('whiteboard-slide-pip')).toBeVisible();
-    await page.getByTestId('whiteboard-slide-pip').click();
-    await expect(page.getByTestId('whiteboard-slide-pip')).toBeHidden();
-  });
+    const classroom = new ClassroomPage(page);
+    await classroom.goto(stageId);
+    await classroom.waitForLoaded();
 
-  test('routes a side question and a named classmate while the teacher keeps lecturing', async ({
-    page,
-  }) => {
-    const requests: {
-      agentIds: string[];
-      addressedAgentIds?: string[];
-      asideToLecture?: boolean;
-    }[] = [];
-    await page.route('**/api/chat/pi', async (route) => {
-      const { config } = route.request().postDataJSON();
-      requests.push(config);
-      const agentId = config.agentIds[0];
-      const messageId = 'reply-' + requests.length;
-      const events = [
-        { type: 'agent_start', data: { agentId, messageId, agentName: 'Side responder' } },
-        { type: 'text_delta', data: { messageId, content: 'Side answer from ' + agentId } },
-        { type: 'agent_end', data: { agentId, messageId } },
-        { type: 'done', data: { totalActions: 0, totalAgents: 1, agentHadContent: true } },
-      ];
-      await route.fulfill({
-        contentType: 'text/event-stream',
-        body: events.map((event) => 'data: ' + JSON.stringify(event) + '\n\n').join(''),
+    // The composer lives at the foot of the interaction panel (P4d): always
+    // visible, no bottom roundtable strip under the stage any more
+    const composer = page.getByTestId('classroom-composer');
+    const textarea = composer.getByRole('textbox', { name: 'Text input', exact: true });
+    await expect(composer).toBeVisible();
+    await expect(textarea).toBeVisible();
+    await expect(page.getByTestId('roundtable-non-presentation-card')).toHaveCount(0);
+    await expect(page.getByTestId('participants')).toBeVisible();
+
+    // T focuses it (it no longer opens a floating input)
+    await page.keyboard.press('T');
+    await expect(textarea).toBeFocused();
+
+    const readMetrics = () =>
+      textarea.evaluate((element) => {
+        const computedStyle = getComputedStyle(element);
+        const box = element.closest<HTMLElement>('[data-testid="composer-box"]');
+        if (!box) throw new Error('Could not find the composer box');
+        const boxRect = box.getBoundingClientRect();
+        const rect = element.getBoundingClientRect();
+        return {
+          height: rect.height,
+          computedMaxHeight: computedStyle.maxHeight,
+          computedOverflowY: computedStyle.overflowY,
+          clientHeight: element.clientHeight,
+          scrollHeight: element.scrollHeight,
+          insideBox: rect.top >= boxRect.top && rect.bottom <= boxRect.bottom,
+          boxState: box.dataset.state,
+        };
       });
+
+    // Three lines (72px) when empty
+    const initialMetrics = await readMetrics();
+    expect(initialMetrics.height).toBeGreaterThanOrEqual(72);
+    expect(initialMetrics.boxState).toBe('default');
+
+    const longDraft = Array.from({ length: 24 }, (_, index) => `Line ${index + 1}`).join('\n');
+    await textarea.fill(longDraft);
+    await expect.poll(async () => (await readMetrics()).height).toBe(160);
+    const longDraftMetrics = await readMetrics();
+    await test.info().attach('composer textarea metrics', {
+      body: JSON.stringify({ initialMetrics, longDraftMetrics }, null, 2),
+      contentType: 'application/json',
     });
-    const classroom = new ClassroomPage(page);
-    await classroom.goto(stageId);
-    await classroom.waitForLoaded();
-    const controls = page.getByTestId('control-bar');
-    const composer = page.getByTestId('classroom-composer');
-    const question = composer.getByRole('textbox');
-    await controls.getByRole('button', { name: 'Play', exact: true }).click();
-    const pause = controls.getByRole('button', { name: 'Pause', exact: true });
-    await expect(pause).toBeVisible();
-    await question.fill('How is this energy used?');
-    await question.press('Enter');
-    const transcript = page.getByRole('tabpanel').getByRole('log');
-    await expect(transcript.locator('[data-chat-bubble="user"]')).toHaveText(
-      'How is this energy used?',
-    );
-    await expect(transcript.locator('[data-chat-bubble="agent"]')).toHaveText(
-      'Side answer from default-2',
-    );
-    await expect(pause).toBeVisible();
-    expect(requests[0]).toMatchObject({ agentIds: ['default-2'], asideToLecture: true });
-    await page
-      .locator('[data-agent-id="default-3"][data-testid="classmate-card-trigger"]')
-      .first()
-      .click();
-    await page.getByTestId('classmate-card-ask').click();
-    await expect(question).toHaveValue(/^@.+ /);
-    await question.fill((await question.inputValue()) + 'What did you notice?');
-    await question.press('Enter');
-    await expect(transcript.locator('[data-chat-bubble]')).toHaveText([
-      'How is this energy used?',
-      'Side answer from default-2',
-      /What did you notice\?/,
-      'Side answer from default-3',
-    ]);
-    await expect(transcript.getByText('Q&A', { exact: true })).toHaveCount(0);
-    expect(requests[1]).toMatchObject({
-      agentIds: ['default-3'],
-      addressedAgentIds: ['default-3'],
-      asideToLecture: true,
-    });
-    await expect(pause).toBeVisible();
-    await question.fill('@');
-    await page.getByTestId('agent-mention-option').first().click();
-    await question.fill((await question.inputValue()) + 'Can we revisit this after the sentence?');
-    await question.press('Enter');
-    await expect(composer.getByText(/revisit this after the sentence/).first()).toBeVisible();
-    const queued = composer.getByTestId('composer-queued-question');
-    await expect(queued.getByRole('button', { name: 'Cancel' })).toBeVisible();
-    await queued.getByRole('button', { name: 'Cancel' }).click();
-    await expect(question).toHaveValue(/Can we revisit/);
-    expect(requests).toHaveLength(2);
-    await expect(pause).toBeVisible();
+    expect(longDraftMetrics.computedMaxHeight).toBe('160px');
+    expect(longDraftMetrics.computedOverflowY).toBe('auto');
+    expect(longDraftMetrics.scrollHeight).toBeGreaterThan(longDraftMetrics.clientHeight);
+    expect(longDraftMetrics.insideBox).toBe(true);
+
+    await textarea.fill('Short line');
+    await expect
+      .poll(async () => (await readMetrics()).height)
+      .toBeLessThan(longDraftMetrics.height);
+
+    // Escape leaves the composer but keeps it and the draft on screen
+    await textarea.fill(longDraft);
+    await page.keyboard.press('Escape');
+    await expect(textarea).not.toBeFocused();
+    await expect(textarea).toBeVisible();
+    await expect(textarea).toHaveValue(longDraft);
+
+    await page.keyboard.press('T');
+    await expect(textarea).toBeFocused();
+    await expect(textarea).toHaveValue(longDraft);
+    await expect.poll(async () => (await readMetrics()).height).toBe(160);
   });
 
-  test('plays scripted writing on the board and records a skipped class moment in the notes', async ({
+  test('T reopens a collapsed interaction panel on 互动 and focuses the composer', async ({
     page,
   }) => {
     const classroom = new ClassroomPage(page);
     await classroom.goto(stageId);
     await classroom.waitForLoaded();
-    const controls = page.getByTestId('control-bar');
-    await classroom.clickScene(1);
-    await controls.getByRole('button', { name: 'Play', exact: true }).click();
-    await expect(page.getByTestId('whiteboard-slide-pip')).toBeVisible();
-    await expect(
-      page.getByText('Light energy becomes chemical energy', { exact: true }).first(),
-    ).toBeVisible();
-    await classroom.clickScene(2);
-    const play = controls.getByRole('button', { name: 'Play', exact: true });
-    if (await play.isVisible()) await play.click();
-    const card = page.getByTestId('proactive-card-inline');
-    await expect(card.getByTestId('proactive-card-answer')).toBeVisible();
-    await card.getByTestId('proactive-card-skip').click();
-    await expect(card).toHaveCount(0);
-    await page.getByRole('tab', { name: 'Notes', exact: true }).click();
-    await expect(page.getByText('Skipped', { exact: true }).first()).toBeVisible();
+
+    const composer = page.getByTestId('classroom-composer');
+    const textarea = composer.getByRole('textbox', { name: 'Text input', exact: true });
+    await expect(textarea).toBeVisible();
+
+    // Collapse the panel (C), then T brings the composer back and focuses it
+    await page.keyboard.press('C');
+    await expect(textarea).toBeHidden();
+    await page.keyboard.press('T');
+    await expect(textarea).toBeVisible();
+    await expect(textarea).toBeFocused();
+  });
+
+  test('fullscreen: T opens the dock composer, Escape closes it and keeps fullscreen', async ({
+    page,
+  }) => {
+    const classroom = new ClassroomPage(page);
+    await classroom.goto(stageId);
+    await classroom.waitForLoaded();
+
+    const isFullscreen = () => page.evaluate(() => document.fullscreenElement !== null);
+    await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
+    await expect.poll(isFullscreen).toBe(true);
+
+    // The panel is collapsed; the one composer now lives in the dock's card,
+    // hidden until T
+    const card = page.getByTestId('presentation-composer-card');
+    await expect(page.getByTestId('presentation-dock')).toBeVisible();
+    await expect(card).toHaveAttribute('data-visible', 'false');
+    await expect(page.getByTestId('classroom-composer')).toHaveCount(1);
+
+    await page.keyboard.press('T');
+    await expect(card).toBeVisible();
+    const textarea = card.getByRole('textbox', { name: 'Text input', exact: true });
+    await expect(textarea).toBeFocused();
+    await page.keyboard.type('Why is it green?');
+
+    // Escape closes the card, not fullscreen; the draft is kept
+    await page.keyboard.press('Escape');
+    await expect(card).toHaveAttribute('data-visible', 'false');
+    await expect.poll(isFullscreen).toBe(true);
+    await page.keyboard.press('T');
+    await expect(textarea).toBeFocused();
+    await expect(textarea).toHaveValue('Why is it green?');
+
+    // Escape again closes the card; once more leaves fullscreen, and the
+    // composer (with its draft) is back in the panel
+    await page.keyboard.press('Escape');
+    await expect(card).toHaveAttribute('data-visible', 'false');
+    await page.keyboard.press('Escape');
+    await expect.poll(isFullscreen).toBe(false);
+    const panelTextarea = page
+      .getByTestId('classroom-composer')
+      .getByRole('textbox', { name: 'Text input', exact: true });
+    await expect(panelTextarea).toBeVisible();
+    await expect(panelTextarea).toHaveValue('Why is it green?');
   });
 
   test('keeps body spacing stable for header menus and settings modal', async ({ page }) => {

@@ -29,15 +29,12 @@ const agents = vi.hoisted(
     }) as Record<string, { role: string; color: string; persona: string; avatar?: string }>,
 );
 vi.mock('@/lib/orchestration/registry/store', () => ({
-  useAgentRegistry: Object.assign(
-    (selector: (state: { agents: typeof agents }) => unknown) => selector({ agents }),
-    { getState: () => ({ getAgent: (id: string) => agents[id] }) },
-  ),
+  useAgentRegistry: { getState: () => ({ getAgent: (id: string) => agents[id] }) },
 }));
 
 import { Participants } from '@/components/classroom/interaction/participants';
 import { ClassmateAskContext } from '@/components/classroom/interaction/classmate-card';
-import { SessionList } from '@/components/chat/session-list';
+import { ChatSessionComponent } from '@/components/chat/chat-session';
 import type { Participant } from '@/lib/types/roundtable';
 import type { ChatSession } from '@/lib/types/chat';
 
@@ -191,7 +188,7 @@ describe('classmate cards', () => {
       createdAt: 1,
       updatedAt: 1,
     };
-    act(() => root.render(createElement(SessionList, { sessions: [session], mobile: true })));
+    act(() => root.render(createElement(ChatSessionComponent, { session, isActive: true })));
     act(() => trigger('mia')!.click());
     expect(document.querySelector('[data-testid="classmate-card-intro"]')?.textContent).toBe(
       'Mia is a lively joker who blurts out her first guess.',

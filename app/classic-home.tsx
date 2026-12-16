@@ -7,7 +7,6 @@ import {
   ArrowUp,
   Menu,
   Plus,
-  MoreHorizontal,
   Paperclip,
   AlertCircle,
   Check,
@@ -15,12 +14,10 @@ import {
   ChevronRight,
   ChevronLeft,
   Clock,
-  Copy,
   Folder,
   FolderPlus,
   ImagePlus,
   Pencil,
-  Trash2,
   Search,
   Settings,
   Sun,
@@ -29,18 +26,11 @@ import {
   ChevronUp,
   Upload,
   Sparkles,
-  Atom,
   X,
   Presentation,
   Loader2,
 } from 'lucide-react';
 import './home-mobile.css';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { HomeLibrary } from '@/components/home/home-library';
 import { useMobileLayout } from '@/lib/adaptive/adaptive-provider';
 import { installPageScrollBoundary } from '@/lib/adaptive/page-scroll-boundary';
@@ -84,10 +74,12 @@ import {
   pendingCourseName,
   pendingCourseRuns,
   runsByCourse,
-  type CourseRunStatus,
 } from '@/lib/generation-run-client/course-card';
 import type { RunSnapshot } from '@/lib/generation-run-client/types';
-import { CourseRunStatusLabel } from '@/components/generation/course-run-status-label';
+import { retryPausedRunSnapshot } from '@/lib/generation-run-client/commands';
+import { runFailureText } from '@/lib/generation-run-client/failure-message';
+import { reportRunRetryFailure } from '@/lib/generation-run-client/retry-feedback';
+import { announceRunsChanged } from '@/lib/generation-run-client/runs-changed';
 import { useModelCapabilities } from '@/lib/model-settings/use-model-settings';
 import { useUserProfileStore, AVATAR_OPTIONS } from '@/lib/store/user-profile';
 import {
@@ -108,17 +100,14 @@ import type { FolderRecord } from '@/lib/types/folder';
 import { displayNameWidth, FOLDER_NAME_MAX_WIDTH } from '@/lib/utils/folder-name-validation';
 import { FolderCard } from '@/components/discovery/folder-card';
 import { NewFolderDialog } from '@/components/discovery/folder-dialogs';
-import { MoveToFolderMenu } from '@/components/discovery/move-to-folder-menu';
+import { ClassroomCard } from '@/components/discovery/classroom-card';
 import { LibrarySkeleton } from '@/components/discovery/library-skeleton';
-import { LiveInteractiveCover } from '@/components/discovery/live-interactive-cover';
-import { SlideThumbnail } from '@/components/slide-renderer/SlideThumbnail';
 import type { CourseThumbnail } from '@/lib/utils/course-cover';
 import { useMediaGenerationStore } from '@/lib/store/media-generation';
 import { toast } from 'sonner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useCourseThumbnails } from '@/lib/hooks/use-course-thumbnails';
-import { ThumbnailSkeleton } from '@/components/discovery/thumbnail-skeleton';
-import { useNearViewport } from '@/lib/hooks/use-near-viewport';
+import { useEscapeLayer } from '@/lib/hooks/use-escape-layer';
 import { SpeechButton } from '@/components/audio/speech-button';
 import { useImportClassroom } from '@/lib/import/use-import-classroom';
 import { isPptxImportEnabled, shouldShowVocationalTestUi } from '@/lib/config/feature-flags';
@@ -128,6 +117,9 @@ import { InteractiveModeButton } from '@/components/generation/interactive-mode-
 const log = createLogger('Home');
 
 const RECENT_OPEN_STORAGE_KEY = 'recentClassroomsOpen';
+/** The library header's labeled text actions (导入课堂, the flag-gated PPTX import). */
+const LIBRARY_TEXT_ACTION =
+  'inline-flex items-center gap-1 h-7 rounded-full px-2.5 text-xs text-icon whitespace-nowrap hover:text-fg hover:bg-subtle disabled:opacity-50 disabled:pointer-events-none transition-colors cursor-pointer';
 const INTERACTIVE_MODE_STORAGE_KEY = 'interactiveModeEnabled';
 
 // PPTX import is still scaffolding: `useImportPptx` has no `onImported` consumer
@@ -302,6 +294,26 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
     onCourseChanged: () => void loadClassrooms(),
   });
 
+  // A paused run's card retries it where it stopped, without opening the course.
+  const retryRun = (run: RunSnapshot | undefined) =>
+    run?.state === 'paused'
+      ? async () => {
+          try {
+            await retryPausedRunSnapshot(run);
+            // Read the runs now: the card leaves 已暂停 without waiting for the next read.
+            announceRunsChanged();
+          } catch (err) {
+            log.warn('Retrying the run failed:', err);
+            reportRunRetryFailure(err);
+          }
+        }
+      : undefined;
+  const runFailure = (run: RunSnapshot | undefined): string | undefined => {
+    if (run?.state !== 'paused' || !run.error) return undefined;
+    const failure = runFailureText(run.error);
+    return 'key' in failure ? t(failure.key) : failure.text;
+  };
+
   const loadFolders = async () => {
     try {
       setFolders(await listFolders());
@@ -373,8 +385,7 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
     };
   }, [gateOpen]);
 
-  const handleDelete = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleDelete = (id: string) => {
     setPendingDeleteId(id);
   };
 
@@ -713,14 +724,30 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
         setSettingsSection(section);
         setSettingsOpen(true);
       }}
+      trailing={
+        // Interactive mode toggle (TooltipTrigger asChild relies on its forwardRef)
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <InteractiveModeButton
+              pressed={form.interactiveMode}
+              label={t('toolbar.interactiveModeLabel')}
+              onPressedChange={(pressed) => updateForm('interactiveMode', pressed)}
+            />
+          </TooltipTrigger>
+          <TooltipContent side="top" className="text-xs">
+            {t('toolbar.interactiveModeHint')}
+          </TooltipContent>
+        </Tooltip>
+      }
     />
   );
 
   return (
     <div
+      data-ui="v2"
       data-testid="home-page"
       data-mobile={mobile}
-      className="home-page min-h-app w-full bg-gradient-to-b from-slate-50 to-slate-100 dark:from-slate-950 dark:to-slate-900 flex flex-col items-center p-4 pt-16 md:p-8 md:pt-16 overflow-x-hidden"
+      className="home-page min-h-app w-full bg-gradient-to-b from-page to-page-end flex flex-col items-center p-4 pt-16 md:p-8 md:pt-16 overflow-x-hidden"
     >
       <input
         ref={fileInputRef}
@@ -750,40 +777,49 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
           <Menu size={22} />
         </button>
       )}
-      {/* Shared language, theme and desktop settings controls. */}
+      {/* ═══ Top-right pill: language · theme · settings (the desktop settings
+          entry hides on mobile, where the options sheet hosts it), 32px buttons ═══ */}
       <div
         ref={toolbarRef}
-        className="home-top-tools fixed top-[calc(1rem+var(--desktop-titlebar-height))] right-4 z-50 flex items-center gap-1 bg-white/60 dark:bg-gray-800/60 backdrop-blur-md px-2 py-1.5 rounded-full border border-gray-100/50 dark:border-gray-700/50 shadow-sm"
+        className="home-top-tools fixed top-[calc(1rem+var(--desktop-titlebar-height))] right-4 z-50 flex items-center gap-1 bg-white/75 dark:bg-card/60 backdrop-blur-md px-1.5 py-1 rounded-full border border-line shadow-xs"
       >
         {/* Language Selector */}
-        <LanguageSwitcher onOpen={() => setThemeOpen(false)} />
+        <LanguageSwitcher
+          size="md"
+          ariaLabel={t('common.switchLanguage')}
+          onOpen={() => setThemeOpen(false)}
+        />
 
-        <div className="w-[1px] h-4 bg-gray-200 dark:bg-gray-700" />
+        <div className="w-[1px] h-4 bg-line" />
 
         {/* Theme Selector */}
         <div className="relative">
           <button
-            aria-label={t('settings.theme')}
+            type="button"
+            aria-label={t('settings.themeWithCurrent', {
+              theme: t(`settings.themeOptions.${theme}`),
+            })}
+            aria-expanded={themeOpen}
             onClick={() => {
               setThemeOpen(!themeOpen);
             }}
-            className="p-2 rounded-full text-gray-400 dark:text-gray-500 hover:bg-white dark:hover:bg-gray-700 hover:text-gray-800 dark:hover:text-gray-200 hover:shadow-sm transition-all"
+            className="size-8 flex items-center justify-center rounded-full text-icon hover:bg-card dark:hover:bg-subtle hover:text-fg hover:shadow-sm transition-all"
           >
             {theme === 'light' && <Sun className="w-4 h-4" />}
             {theme === 'dark' && <Moon className="w-4 h-4" />}
             {theme === 'system' && <Monitor className="w-4 h-4" />}
           </button>
           {themeOpen && (
-            <div className="absolute top-full mt-2 right-0 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg overflow-hidden z-50 min-w-[140px]">
+            <div className="absolute top-full mt-2 right-0 bg-popover border border-line rounded-lg shadow-lg overflow-hidden z-50 min-w-[140px]">
               <button
                 onClick={() => {
                   setTheme('light');
                   setThemeOpen(false);
                 }}
                 className={cn(
-                  'w-full px-4 py-2 text-left text-sm hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors flex items-center gap-2',
+                  'w-full px-4 py-2 text-left text-sm hover:bg-subtle transition-colors flex items-center gap-2',
                   theme === 'light' &&
-                    'bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400',
+                    'bg-primary-1 text-primary-6 dark:bg-accent-soft dark:text-accent-text',
                 )}
               >
                 <Sun className="w-4 h-4" />
@@ -795,9 +831,9 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
                   setThemeOpen(false);
                 }}
                 className={cn(
-                  'w-full px-4 py-2 text-left text-sm hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors flex items-center gap-2',
+                  'w-full px-4 py-2 text-left text-sm hover:bg-subtle transition-colors flex items-center gap-2',
                   theme === 'dark' &&
-                    'bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400',
+                    'bg-primary-1 text-primary-6 dark:bg-accent-soft dark:text-accent-text',
                 )}
               >
                 <Moon className="w-4 h-4" />
@@ -809,9 +845,9 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
                   setThemeOpen(false);
                 }}
                 className={cn(
-                  'w-full px-4 py-2 text-left text-sm hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors flex items-center gap-2',
+                  'w-full px-4 py-2 text-left text-sm hover:bg-subtle transition-colors flex items-center gap-2',
                   theme === 'system' &&
-                    'bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400',
+                    'bg-primary-1 text-primary-6 dark:bg-accent-soft dark:text-accent-text',
                 )}
               >
                 <Monitor className="w-4 h-4" />
@@ -821,14 +857,15 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
           )}
         </div>
 
-        <div className="w-[1px] h-4 bg-gray-200 dark:bg-gray-700" />
+        <div className="w-[1px] h-4 bg-line" />
 
         {/* Settings Button */}
         <div className="home-desktop-settings relative">
           <button
+            type="button"
             aria-label={t('settings.title')}
             onClick={() => setSettingsOpen(true)}
-            className="p-2 rounded-full text-gray-400 dark:text-gray-500 hover:bg-white dark:hover:bg-gray-700 hover:text-gray-800 dark:hover:text-gray-200 hover:shadow-sm transition-all group"
+            className="size-8 flex items-center justify-center rounded-full text-icon hover:bg-card dark:hover:bg-subtle hover:text-fg hover:shadow-sm transition-all group"
           >
             <Settings className="w-4 h-4 group-hover:rotate-90 transition-transform duration-500" />
           </button>
@@ -850,7 +887,7 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
           style={{ animationDuration: '4s' }}
         />
         <div
-          className="absolute bottom-0 right-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl animate-pulse"
+          className="absolute bottom-0 right-1/4 w-96 h-96 bg-primary-5/10 rounded-full blur-3xl animate-pulse"
           style={{ animationDuration: '6s' }}
         />
       </div>
@@ -878,7 +915,7 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
         {/* ── Slogan ── */}
         <p
           className={cn(
-            'home-slogan text-sm text-muted-foreground/60 mb-8',
+            'home-slogan text-sm text-fg-tertiary mb-8',
             heroEnter('fade-in duration-300 delay-250'),
           )}
         >
@@ -892,32 +929,39 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
             heroEnter('fade-in zoom-in-97 duration-300 delay-350'),
           )}
         >
-          <div className="home-composer w-full rounded-2xl border border-border/60 bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl shadow-xl shadow-black/[0.03] dark:shadow-black/20 transition-shadow focus-within:shadow-2xl focus-within:shadow-violet-500/[0.06]">
-            {/* ── Greeting + Profile + Agents ── */}
+          <div
+            data-pro-morph="composer"
+            className="home-composer w-full rounded-2xl border border-line bg-white/92 dark:bg-card/80 backdrop-blur-xl shadow-[0_20px_25px_-5px_rgba(0,0,0,0.04),0_8px_10px_-6px_rgba(0,0,0,0.04)] dark:shadow-black/20 transition-shadow focus-within:shadow-2xl focus-within:shadow-primary-6/[0.06]"
+          >
+            {/* ── Greeting + Profile + Agents ── hidden on mobile (the options
+                sheet hosts the profile and the agents instead); wraps on narrow
+                widths, the agent bar starts at 384px and may shrink */}
             {!mobile && (
-              <div className="home-profile relative z-20 flex items-start justify-between">
+              <div className="home-profile relative z-20 flex flex-wrap items-start justify-between gap-1">
                 <GreetingBar />
-                <div className="pr-3 pt-3.5 shrink-0">
+                <div className="box-content basis-96 shrink min-w-0 pl-4 pr-3 pt-3.5">
                   <AgentBar />
                 </div>
               </div>
             )}
 
-            {/* Textarea */}
+            {/* Requirement textarea (e2e HomePage.textarea finds it by its testid) */}
             <textarea
               ref={textareaRef}
               data-testid="home-requirement"
-              aria-label={t('home.mobilePlaceholder')}
+              aria-label={t(mobile ? 'home.mobilePlaceholder' : 'upload.requirementLabel')}
               placeholder={t(mobile ? 'home.mobilePlaceholder' : 'upload.requirementPlaceholder')}
-              className="w-full resize-none border-0 bg-transparent px-4 pt-1 pb-2 text-[13px] leading-relaxed placeholder:text-muted-foreground/40 focus:outline-none min-h-[140px] max-h-[300px]"
+              className="w-full resize-none border-0 bg-transparent px-4 pt-1 pb-2 text-sm leading-[1.6] text-fg placeholder:text-icon-muted focus:outline-none min-h-[140px] max-h-[300px]"
               value={form.requirement}
               onChange={(e) => updateForm('requirement', e.target.value)}
               onKeyDown={handleKeyDown}
               rows={mobile ? 2 : 4}
             />
 
-            {/* Toolbar row */}
-            <div className="home-composer-controls px-3 pb-3 flex items-end gap-2">
+            {/* Toolbar row: [model][📎][深度交互] wrap cluster, then [mic][进入课堂].
+                Desktop renders the toolbar inline; mobile opens it in the
+                options sheet, where `trailing` carries the interactive toggle. */}
+            <div className="home-composer-controls px-3 pb-3 flex items-center gap-2">
               <div className="home-desktop-generation flex-1 min-w-0">
                 {!mobile && generationToolbar}
               </div>
@@ -954,26 +998,12 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
                   <Plus size={22} />
                 </button>
               )}
-              {/* Interactive mode toggle */}
-              {!mobile && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <InteractiveModeButton
-                      pressed={form.interactiveMode}
-                      label={t('toolbar.interactiveModeLabel')}
-                      onPressedChange={(pressed) => updateForm('interactiveMode', pressed)}
-                    />
-                  </TooltipTrigger>
-                  <TooltipContent side="top" className="text-xs">
-                    {t('toolbar.interactiveModeHint')}
-                  </TooltipContent>
-                </Tooltip>
-              )}
 
-              {/* Keep the recorder mounted when text replaces its idle control. */}
+              {/* Voice input — keep the recorder mounted when text replaces its idle control. */}
               <SpeechButton
                 className="home-speech"
                 size="md"
+                shape="circle"
                 hiddenWhenIdle={mobile && (!!form.requirement.trim() || preparingGenerate)}
                 onTranscription={(text) => {
                   setForm((prev) => {
@@ -985,25 +1015,26 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
 
               {/* Send button */}
               <button
+                type="button"
                 data-testid="home-generate"
                 aria-label={t('toolbar.enterClassroom')}
                 hidden={mobile && !form.requirement.trim() && !preparingGenerate}
                 onClick={handleGenerate}
                 disabled={!canGenerate || preparingGenerate}
                 className={cn(
-                  'home-send shrink-0 h-8 rounded-lg flex items-center justify-center gap-1.5 transition-all px-3',
+                  'home-send shrink-0 h-8 rounded-full flex items-center justify-center gap-1.5 transition-all px-4 text-[13px] font-semibold',
                   canGenerate && !preparingGenerate
-                    ? 'bg-primary text-primary-foreground hover:opacity-90 shadow-sm cursor-pointer'
-                    : 'bg-muted text-muted-foreground/40 cursor-not-allowed',
+                    ? 'bg-primary text-primary-foreground hover:opacity-90 shadow-[0_4px_12px_-2px_rgba(114,46,209,0.35)] cursor-pointer'
+                    : 'bg-primary-1 text-primary-4 dark:bg-accent-soft dark:text-primary-4/70 cursor-not-allowed',
                 )}
               >
-                <span className="text-xs font-medium">
+                <span>
                   {preparingGenerate ? t('stage.generating') : t('toolbar.enterClassroom')}
                 </span>
                 {preparingGenerate ? (
                   <Loader2 className="size-3.5 animate-spin" />
                 ) : (
-                  <ArrowUp className="size-3.5" />
+                  <ArrowUp className="size-3.5" strokeWidth={2.25} />
                 )}
               </button>
             </div>
@@ -1130,35 +1161,34 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
         {/* Trigger — divider-line with centered text. Fixed height keeps the
               bar geometrically stable when the New-folder action or the folder
               path appears/disappears (entering vs leaving a folder). */}
-        <div className="home-library-actions group w-full flex items-center gap-4 h-9">
-          <div className="flex-1 h-px bg-border/40 group-hover:bg-border/70 transition-colors" />
-          <div className="shrink-0 flex items-center gap-3 text-[13px] text-muted-foreground/60 select-none">
+        <div className="home-library-actions w-full flex items-center gap-4 h-9">
+          <div className="flex-1 h-px bg-line" />
+          <div className="shrink-0 flex items-center gap-3 text-[13px] text-fg-tertiary select-none">
             <button
+              type="button"
+              aria-expanded={recentOpen}
               onClick={() => {
                 if (currentFolderId) setCurrentFolderId(undefined);
                 else persistRecentOpen(!recentOpen);
               }}
-              className="flex items-center gap-2 hover:text-foreground/70 transition-colors cursor-pointer"
+              className="flex items-center gap-2 hover:text-fg transition-colors cursor-pointer"
             >
               <Clock className="size-3.5" />
               {t('classroom.recentClassrooms')}
               {currentFolder && (
                 <>
-                  <ChevronRight className="size-3 opacity-40" />
-                  <span className="text-foreground/80 truncate max-w-[160px]">
+                  <ChevronRight className="size-3 text-icon-muted" />
+                  <span className="text-fg-secondary truncate max-w-[160px]">
                     {currentFolder.name}
                   </span>
                 </>
               )}
               {hydrated ? (
-                <span className="text-[11px] tabular-nums opacity-60">
+                <span className="text-[11px] tabular-nums">
                   {currentFolder ? currentFolderClassrooms.length : classrooms.length}
                 </span>
               ) : (
-                <span
-                  aria-hidden
-                  className="h-3 w-4 rounded-sm bg-slate-200/70 dark:bg-slate-700/50 animate-pulse"
-                />
+                <span aria-hidden className="h-3 w-4 rounded-sm bg-line animate-pulse" />
               )}
               <motion.div
                 animate={{ rotate: recentOpen ? 180 : 0 }}
@@ -1185,7 +1215,7 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.12, ease: 'easeOut' }}
-                  className="flex items-center justify-center size-6 rounded-full text-muted-foreground/50 hover:text-foreground/70 hover:bg-muted/50 transition-colors cursor-pointer"
+                  className="flex items-center justify-center size-7 rounded-full text-icon hover:text-fg hover:bg-subtle transition-colors cursor-pointer"
                 >
                   <Search className="size-3.5" />
                 </motion.button>
@@ -1200,11 +1230,11 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
                 >
                   <InputGroup
                     className={cn(
-                      'h-7 text-[12px] rounded-full bg-muted/40 border-transparent shadow-none',
+                      'h-7 text-[12px] rounded-full bg-subtle border-transparent shadow-none',
                       'transition-colors',
-                      'hover:bg-muted/60',
-                      'has-[[data-slot=input-group-control]:focus-visible]:bg-muted/60',
-                      'has-[[data-slot=input-group-control]:focus-visible]:border-transparent',
+                      'hover:border-line',
+                      'has-[[data-slot=input-group-control]:focus-visible]:bg-subtle',
+                      'has-[[data-slot=input-group-control]:focus-visible]:border-line',
                       'has-[[data-slot=input-group-control]:focus-visible]:ring-0',
                     )}
                   >
@@ -1230,7 +1260,7 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
                       }}
                       placeholder={t('classroom.searchPlaceholder')}
                       aria-label={t('classroom.searchAriaLabel')}
-                      className="h-7 pl-3 placeholder:text-muted-foreground/50"
+                      className="h-7 pl-3 text-fg placeholder:text-icon-muted"
                     />
                     {searchQuery && (
                       <InputGroupButton
@@ -1250,30 +1280,29 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
               )}
             </AnimatePresence>
 
+            {/* Import — always labeled (导入课堂), a quiet text button. */}
             <button
+              type="button"
               data-testid="home-course-import"
               onClick={triggerImport}
               disabled={importing}
-              className="group/import grid grid-cols-[auto_0fr] hover:grid-cols-[auto_1fr] items-center gap-1 rounded-full px-1.5 py-0.5 text-[12px] text-muted-foreground/35 hover:text-muted-foreground/70 hover:bg-muted/50 transition-all duration-200 cursor-pointer"
+              className={LIBRARY_TEXT_ACTION}
             >
               <Upload className="size-3" />
-              <span className="overflow-hidden opacity-0 group-hover/import:opacity-100 transition-opacity duration-200 whitespace-nowrap">
-                {t('import.classroom')}
-              </span>
+              {t('import.classroom')}
             </button>
             {PPTX_IMPORT_ENABLED && (
               <button
+                type="button"
                 onClick={triggerPptxFileSelect}
                 disabled={pptxImporting}
-                className="group/import-pptx grid grid-cols-[auto_0fr] hover:grid-cols-[auto_1fr] items-center gap-1 rounded-full px-1.5 py-0.5 text-[12px] text-muted-foreground/35 hover:text-muted-foreground/70 hover:bg-muted/50 transition-all duration-200 cursor-pointer"
+                className={LIBRARY_TEXT_ACTION}
               >
                 <Presentation className="size-3" />
-                <span className="overflow-hidden opacity-0 group-hover/import-pptx:opacity-100 transition-opacity duration-200 whitespace-nowrap">
-                  {t('import.pptx')}
-                </span>
+                {t('import.pptx')}
               </button>
             )}
-            {/* New folder — round icon button, matches the import/upload affordances. */}
+            {/* New folder — round icon button on the subtle fill. */}
             {!currentFolderId && !isSearching && (
               <button
                 type="button"
@@ -1283,13 +1312,13 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
                 }}
                 aria-label={t('classroom.newFolderTitle')}
                 title={t('classroom.newFolderTitle')}
-                className="inline-flex items-center justify-center size-7 rounded-full bg-muted/40 text-muted-foreground ring-1 ring-border/50 hover:bg-muted hover:text-foreground hover:ring-border transition-[background-color,color,box-shadow] cursor-pointer"
+                className="inline-flex items-center justify-center size-7 rounded-full bg-subtle text-icon ring-1 ring-line hover:text-fg hover:ring-line-strong transition-[color,box-shadow] cursor-pointer"
               >
                 <FolderPlus className="size-3.5" />
               </button>
             )}
           </div>
-          <div className="flex-1 h-px bg-border/40 group-hover:bg-border/70 transition-colors" />
+          <div className="flex-1 h-px bg-line" />
         </div>
 
         {/* Expandable content. Present from the first render, so it does not
@@ -1307,7 +1336,7 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
               {!hydrated ? (
                 <LibrarySkeleton />
               ) : folders.length === 0 && classrooms.length === 0 && pendingRuns.length === 0 ? (
-                <div className="pt-8 pb-2 text-center text-[13px] text-muted-foreground/60">
+                <div className="pt-8 pb-2 text-center text-[13px] text-fg-tertiary">
                   {mobile ? (
                     <div className="home-empty-library">
                       <Presentation size={36} strokeWidth={1.4} />
@@ -1321,12 +1350,10 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
               ) : !isSearching && currentFolderId && currentFolderClassrooms.length === 0 ? (
                 // Empty folder: hint directly below the centered path bar.
                 <div className="pt-8 text-center">
-                  <p className="text-[14px] text-muted-foreground">
-                    {t('classroom.emptyFolderHint')}
-                  </p>
+                  <p className="text-[14px] text-fg-tertiary">{t('classroom.emptyFolderHint')}</p>
                 </div>
               ) : isSearching && filteredClassrooms.length === 0 ? (
-                <div className="pt-8 pb-2 text-center text-[13px] text-muted-foreground/60">
+                <div className="pt-8 pb-2 text-center text-[13px] text-fg-tertiary">
                   {t('classroom.searchEmpty')}
                 </div>
               ) : (
@@ -1410,10 +1437,11 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
                             transition={{ duration: 0.35, ease: 'easeOut' }}
                           >
                             <ClassroomCard
-                              mobile={mobile}
                               classroom={pendingRunListItem(run)}
                               formatDate={formatDate}
                               runStatus={courseRunStatus(run)}
+                              runFailure={runFailure(run)}
+                              onRetryRun={retryRun(run)}
                               pendingCourse
                               onDelete={handleDelete}
                               onRename={handleRename}
@@ -1437,7 +1465,6 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
                           transition={{ delay: i * 0.04, duration: 0.35, ease: 'easeOut' }}
                         >
                           <ClassroomCard
-                            mobile={mobile}
                             classroom={classroom}
                             cover={thumbnails[classroom.id]}
                             requestThumbnail={requestThumbnail}
@@ -1446,6 +1473,8 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
                               const run = runByStageId.get(classroom.id);
                               return run ? courseRunStatus(run) : null;
                             })()}
+                            runFailure={runFailure(runByStageId.get(classroom.id))}
+                            onRetryRun={retryRun(runByStageId.get(classroom.id))}
                             onDelete={handleDelete}
                             onRename={handleRename}
                             confirmingDelete={pendingDeleteId === classroom.id}
@@ -1456,23 +1485,23 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
                               const run = runByStageId.get(classroom.id);
                               router.push(run ? courseRunHref(run) : `/classroom/${classroom.id}`);
                             }}
+                            moveTarget={{
+                              folders,
+                              currentFolderId: classroom.folderId,
+                              onMove: (folderId) => handleMoveCourse(classroom.id, folderId),
+                              onCreateAndMove: handleCreateAndMove(classroom.id),
+                            }}
                             overlay={
-                              <>
-                                <MoveToFolderMenu
-                                  variant={mobile ? 'items' : 'icon'}
-                                  folders={folders}
-                                  currentFolderId={classroom.folderId}
-                                  onMove={(folderId) => handleMoveCourse(classroom.id, folderId)}
-                                  onCreateAndMove={handleCreateAndMove(classroom.id)}
-                                />
-                                {/* Search view: show the owning folder as a badge. */}
-                                {!mobile && isSearching && classroom.folderId && (
-                                  <span className="absolute bottom-2 left-2 z-10 inline-flex items-center gap-1 rounded-md bg-violet-500/80 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm pointer-events-none">
-                                    <Folder className="size-2.5" />
-                                    {folderNameById.get(classroom.folderId) ?? ''}
-                                  </span>
-                                )}
-                              </>
+                              // Search view: show the owning folder as a badge
+                              // (top-left; the mode badge holds the bottom-left).
+                              // The move menu itself travels via `moveTarget`,
+                              // rendered inside the card's ⋯ menu.
+                              isSearching && classroom.folderId ? (
+                                <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 rounded-md bg-primary/80 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm pointer-events-none">
+                                  <Folder className="size-2.5" />
+                                  {folderNameById.get(classroom.folderId) ?? ''}
+                                </span>
+                              ) : undefined
                             }
                           />
                         </motion.div>
@@ -1568,11 +1597,6 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
                 <div>{generationToolbar}</div>
                 {!mobileMaterialsOpen && (
                   <>
-                    <InteractiveModeButton
-                      pressed={form.interactiveMode}
-                      label={t('toolbar.interactiveModeLabel')}
-                      onPressedChange={(pressed) => updateForm('interactiveMode', pressed)}
-                    />
                     <button
                       type="button"
                       className="flex h-11 items-center gap-2 text-sm"
@@ -1617,7 +1641,7 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
       )}
 
       {/* Footer — flows with content, at the very end */}
-      <div className="home-footer mt-auto pt-12 pb-4 text-center text-xs text-muted-foreground/40">
+      <div className="home-footer mt-auto pt-12 pb-4 text-center text-xs text-fg-tertiary">
         OpenMAIC Open Source Project
       </div>
     </div>
@@ -1647,14 +1671,28 @@ function GreetingBar({ reserveSpace = false }: { reserveSpace?: boolean }) {
   const nameInputRef = useRef<HTMLInputElement>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const pillRef = useRef<HTMLButtonElement>(null);
+  const avatarButtonRef = useRef<HTMLButtonElement>(null);
+  const nameButtonRef = useRef<HTMLButtonElement>(null);
+  // Set by the close paths that take focus with them (the row, the collapse
+  // arrow, Escape); a click outside leaves focus where the user put it
+  const returnFocusRef = useRef(false);
 
   const displayName = nickname || t('profile.defaultNickname');
+
+  const close = (returnFocus: boolean) => {
+    returnFocusRef.current = returnFocus;
+    setOpen(false);
+    setEditingName(false);
+    setAvatarPickerOpen(false);
+  };
 
   // Click-outside to collapse
   useEffect(() => {
     if (!open) return;
     const handler = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        returnFocusRef.current = false;
         setOpen(false);
         setEditingName(false);
         setAvatarPickerOpen(false);
@@ -1663,6 +1701,31 @@ function GreetingBar({ reserveSpace = false }: { reserveSpace?: boolean }) {
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
   }, [open]);
+
+  // Focus moves into the panel when it opens (the pill turns inert under it)
+  // and back to the pill when it closes, instead of dropping to <body>
+  useEffect(() => {
+    if (open) {
+      avatarButtonRef.current?.focus();
+    } else if (returnFocusRef.current) {
+      returnFocusRef.current = false;
+      pillRef.current?.focus();
+    }
+  }, [open]);
+
+  // Leaving the name field (Enter, Escape, ✓) unmounts it: keep focus on the
+  // name button rather than <body>; a blur to elsewhere keeps its target
+  useEffect(() => {
+    if (editingName || !open) return;
+    const active = document.activeElement;
+    if (!active || active === document.body) nameButtonRef.current?.focus();
+  }, [editingName, open]);
+
+  // Escape backs out one step: the name edit first, then the panel
+  useEscapeLayer(open, () => {
+    if (editingName) setEditingName(false);
+    else close(true);
+  });
 
   const startEditName = () => {
     setNameDraft(nickname);
@@ -1716,37 +1779,41 @@ function GreetingBar({ reserveSpace = false }: { reserveSpace?: boolean }) {
         onChange={handleAvatarUpload}
       />
 
-      {/* ── Collapsed pill (always in flow) ── */}
+      {/* ── Collapsed pill (always in flow) ── kept, hidden and inert, while the
+          panel is open so the header row's wrap (and the composer's height)
+          does not change under the floating panel. `reserveSpace` (the mobile
+          options sheet) renders it for the same reason without the panel. */}
       {(!open || reserveSpace) && (
-        <div
-          aria-hidden={open || undefined}
-          style={open ? { visibility: 'hidden', pointerEvents: 'none' } : undefined}
-          className="flex items-center gap-2.5 cursor-pointer transition-all duration-200 group rounded-full px-2.5 py-1.5 border border-border/50 text-muted-foreground/70 hover:text-foreground hover:bg-muted/60 active:scale-[0.97]"
-          onClick={() => setOpen(true)}
-        >
-          <div className="shrink-0 relative">
-            <div className="size-8 rounded-full overflow-hidden ring-[1.5px] ring-border/30 group-hover:ring-violet-400/60 dark:group-hover:ring-violet-400/40 transition-all duration-300">
-              <img src={avatar} alt="" className="size-full object-cover" />
-            </div>
-            <div className="absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full bg-white dark:bg-slate-800 border border-border/40 flex items-center justify-center opacity-60 group-hover:opacity-100 transition-opacity">
-              <Pencil className="size-[7px] text-muted-foreground/70" />
-            </div>
-          </div>
-          <div className="flex-1 min-w-0">
-            <Tooltip>
-              <TooltipTrigger asChild>
+        <div className={cn(open && 'invisible')} inert={open}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                ref={pillRef}
+                type="button"
+                aria-label={t('profile.edit')}
+                className="flex items-center gap-2.5 cursor-pointer transition-all duration-200 group rounded-full py-[5px] pl-[5px] pr-3 border border-line bg-background hover:bg-subtle active:scale-[0.97]"
+                onClick={() => setOpen(true)}
+              >
+                <span className="shrink-0 relative">
+                  <span className="block size-8 rounded-full overflow-hidden ring-[1.5px] ring-line group-hover:ring-accent-line transition-all duration-300">
+                    <img src={avatar} alt="" className="size-full object-cover" />
+                  </span>
+                  <span className="absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full bg-background border border-line flex items-center justify-center">
+                    <Pencil className="size-[7px] text-icon" strokeWidth={2.5} />
+                  </span>
+                </span>
                 <span className="leading-none select-none flex items-center gap-1">
-                  <span className="text-[13px] font-semibold text-foreground/85 group-hover:text-foreground transition-colors">
+                  <span className="text-[13px] font-semibold text-fg">
                     {t('home.greetingWithName', { name: displayName })}
                   </span>
-                  <ChevronDown className="size-3 text-muted-foreground/30 group-hover:text-muted-foreground/60 transition-colors shrink-0" />
+                  <ChevronDown className="size-3 text-icon-muted group-hover:text-icon transition-colors shrink-0" />
                 </span>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" sideOffset={4}>
-                {t('profile.editTooltip')}
-              </TooltipContent>
-            </Tooltip>
-          </div>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={4}>
+              {t('profile.editTooltip')}
+            </TooltipContent>
+          </Tooltip>
         </div>
       )}
 
@@ -1760,40 +1827,40 @@ function GreetingBar({ reserveSpace = false }: { reserveSpace?: boolean }) {
             transition={{ duration: 0.2, ease: [0.25, 0.1, 0.25, 1] }}
             className="absolute left-4 top-3.5 z-50 w-64"
           >
-            <div className="rounded-2xl bg-white/95 dark:bg-slate-800/95 backdrop-blur-sm ring-1 ring-black/[0.04] dark:ring-white/[0.06] shadow-[0_1px_8px_-2px_rgba(0,0,0,0.06)] dark:shadow-[0_1px_8px_-2px_rgba(0,0,0,0.3)] px-2.5 py-2">
+            <div className="rounded-2xl bg-popover/95 backdrop-blur-sm ring-1 ring-black/[0.04] dark:ring-white/[0.06] shadow-[0_1px_8px_-2px_rgba(0,0,0,0.06)] dark:shadow-[0_1px_8px_-2px_rgba(0,0,0,0.3)] px-2.5 py-2">
               {/* ── Row: avatar + name ── */}
               <div
                 className="flex items-center gap-2.5 cursor-pointer transition-all duration-200"
-                onClick={() => {
-                  setOpen(false);
-                  setEditingName(false);
-                  setAvatarPickerOpen(false);
-                }}
+                onClick={() => close(true)}
               >
                 {/* Avatar */}
-                <div
-                  className="shrink-0 relative cursor-pointer"
+                <button
+                  ref={avatarButtonRef}
+                  type="button"
+                  aria-label={t('profile.chooseAvatar')}
+                  aria-expanded={avatarPickerOpen}
+                  className="shrink-0 relative cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   onClick={(e) => {
                     e.stopPropagation();
                     setAvatarPickerOpen(!avatarPickerOpen);
                   }}
                 >
-                  <div className="size-8 rounded-full overflow-hidden ring-[1.5px] ring-violet-300/70 dark:ring-violet-500/40 transition-all duration-300">
+                  <div className="size-8 rounded-full overflow-hidden ring-[1.5px] ring-accent-line transition-all duration-300">
                     <img src={avatar} alt="" className="size-full object-cover" />
                   </div>
                   <motion.div
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
-                    className="absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full bg-white dark:bg-slate-800 border border-border/60 flex items-center justify-center"
+                    className="absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full bg-popover border border-line flex items-center justify-center"
                   >
                     <ChevronDown
                       className={cn(
-                        'size-2 text-muted-foreground/70 transition-transform duration-200',
+                        'size-2 text-icon-muted transition-transform duration-200',
                         avatarPickerOpen && 'rotate-180',
                       )}
                     />
                   </motion.div>
-                </div>
+                </button>
 
                 {/* Text */}
                 <div className="flex-1 min-w-0">
@@ -1805,46 +1872,50 @@ function GreetingBar({ reserveSpace = false }: { reserveSpace?: boolean }) {
                         onChange={(e) => setNameDraft(e.target.value)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') commitName();
-                          if (e.key === 'Escape') {
-                            setEditingName(false);
-                          }
                         }}
                         onBlur={commitName}
                         maxLength={20}
                         placeholder={t('profile.defaultNickname')}
-                        className="flex-1 min-w-0 h-6 bg-transparent border-b border-border/80 text-[13px] font-semibold text-foreground outline-none placeholder:text-muted-foreground/40"
+                        className="flex-1 min-w-0 h-6 bg-transparent border-b border-line-strong text-[13px] font-semibold text-fg outline-none placeholder:text-icon-muted"
                       />
                       <button
+                        type="button"
                         onClick={commitName}
-                        className="shrink-0 size-5 rounded flex items-center justify-center text-violet-500 hover:bg-violet-100 dark:hover:bg-violet-900/30"
+                        aria-label={t('common.confirm')}
+                        className="shrink-0 size-5 rounded flex items-center justify-center text-accent-text hover:bg-accent-soft"
                       >
                         <Check className="size-3" />
                       </button>
                     </div>
                   ) : (
-                    <span
+                    <button
+                      ref={nameButtonRef}
+                      type="button"
+                      aria-label={`${t('classroom.rename')}: ${displayName}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         startEditName();
                       }}
-                      className="group/name inline-flex items-center gap-1 cursor-pointer"
+                      className="group/name inline-flex max-w-full items-center gap-1 cursor-pointer"
                     >
-                      <span className="text-[13px] font-semibold text-foreground/85 group-hover/name:text-foreground transition-colors">
+                      <span className="truncate text-[13px] font-semibold text-fg-secondary group-hover/name:text-fg transition-colors">
                         {displayName}
                       </span>
-                      <Pencil className="size-2.5 text-muted-foreground/30 opacity-0 group-hover/name:opacity-100 transition-opacity" />
-                    </span>
+                      <Pencil className="size-2.5 shrink-0 text-icon-muted opacity-0 group-hover/name:opacity-100 group-focus-visible/name:opacity-100 transition-opacity" />
+                    </button>
                   )}
                 </div>
 
-                {/* Collapse arrow */}
-                <motion.div
+                {/* Collapse arrow (the row's click closes the panel) */}
+                <motion.button
+                  type="button"
+                  aria-label={t('common.close')}
                   initial={{ opacity: 0, y: -2 }}
                   animate={{ opacity: 1, y: 0 }}
                   className="shrink-0 size-6 rounded-full flex items-center justify-center hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors"
                 >
-                  <ChevronUp className="size-3.5 text-muted-foreground/50" />
-                </motion.div>
+                  <ChevronUp className="size-3.5 text-icon-muted" />
+                </motion.button>
               </div>
 
               {/* ── Expandable content ── */}
@@ -1860,15 +1931,18 @@ function GreetingBar({ reserveSpace = false }: { reserveSpace?: boolean }) {
                       className="overflow-hidden"
                     >
                       <div className="p-1 pb-2.5 flex items-center gap-1.5 flex-wrap">
-                        {AVATAR_OPTIONS.map((url) => (
+                        {AVATAR_OPTIONS.map((url, i) => (
                           <button
                             key={url}
+                            type="button"
+                            aria-label={t('profile.avatarOption', { n: i + 1 })}
+                            aria-pressed={avatar === url}
                             onClick={() => setAvatar(url)}
                             className={cn(
-                              'size-7 rounded-full overflow-hidden bg-gray-50 dark:bg-gray-800 cursor-pointer transition-all duration-150',
+                              'size-7 rounded-full overflow-hidden bg-subtle cursor-pointer transition-all duration-150',
                               'hover:scale-110 active:scale-95',
                               avatar === url
-                                ? 'ring-2 ring-violet-400 dark:ring-violet-500 ring-offset-0'
+                                ? 'ring-2 ring-primary ring-offset-0'
                                 : 'hover:ring-1 hover:ring-muted-foreground/30',
                             )}
                           >
@@ -1880,10 +1954,19 @@ function GreetingBar({ reserveSpace = false }: { reserveSpace?: boolean }) {
                             'size-7 rounded-full flex items-center justify-center cursor-pointer transition-all duration-150 border border-dashed',
                             'hover:scale-110 active:scale-95',
                             isCustomAvatar(avatar)
-                              ? 'ring-2 ring-violet-400 dark:ring-violet-500 ring-offset-0 border-violet-300 dark:border-violet-600 bg-violet-50 dark:bg-violet-900/30'
-                              : 'border-muted-foreground/30 text-muted-foreground/50 hover:border-muted-foreground/50',
+                              ? 'ring-2 ring-primary ring-offset-0 border-accent-line bg-accent-soft'
+                              : 'border-line-strong text-icon-muted hover:border-icon-muted',
                           )}
+                          role="button"
+                          tabIndex={0}
+                          aria-label={t('profile.uploadAvatar')}
+                          aria-pressed={isCustomAvatar(avatar)}
                           onClick={() => avatarInputRef.current?.click()}
+                          onKeyDown={(e) => {
+                            if (e.key !== 'Enter' && e.key !== ' ') return;
+                            e.preventDefault();
+                            avatarInputRef.current?.click();
+                          }}
                           title={t('profile.uploadAvatar')}
                         >
                           <ImagePlus className="size-3" />
@@ -1916,7 +1999,7 @@ function GreetingBar({ reserveSpace = false }: { reserveSpace?: boolean }) {
   );
 }
 
-// ─── Classroom Card — clean, minimal style ──────────────────────
+// ─── Classroom cards ─────────────────────────────────────────────
 /** A card for a run whose course does not exist yet. */
 function pendingRunListItem(run: RunSnapshot): StageListItem {
   return {
@@ -1928,417 +2011,4 @@ function pendingRunListItem(run: RunSnapshot): StageListItem {
     interactiveMode: run.input.interactive,
     taskEngineMode: run.input.taskEngine,
   };
-}
-
-function ClassroomCard({
-  mobile = false,
-  classroom,
-  cover,
-  requestThumbnail,
-  formatDate,
-  runStatus = null,
-  pendingCourse = false,
-  overlay,
-  onDelete,
-  onRename,
-  confirmingDelete,
-  onConfirmDelete,
-  onCancelDelete,
-  onClick,
-}: {
-  mobile?: boolean;
-  classroom: StageListItem;
-  /** The course's cover; null when it has none, undefined until loaded. */
-  cover?: CourseThumbnail | null;
-  /** Loads the thumbnail while the card is near the viewport (absent: nothing to load). */
-  requestThumbnail?: (stageId: string, version: number) => () => void;
-  formatDate: (ts: number) => string;
-  /** The state of the run generating this course, while it runs. */
-  runStatus?: CourseRunStatus | null;
-  /** The card is a run whose course does not exist yet: it can only be opened or deleted. */
-  pendingCourse?: boolean;
-  /** Extra absolutely-positioned layers over the thumbnail (move menu, badges). */
-  overlay?: React.ReactNode;
-  onDelete: (id: string, e: React.MouseEvent) => void;
-  onRename: (id: string, newName: string) => void;
-  confirmingDelete: boolean;
-  onConfirmDelete: () => void;
-  onCancelDelete: () => void;
-  onClick: () => void;
-}) {
-  const { t } = useI18n();
-  const thumbRef = useRef<HTMLDivElement>(null);
-  const [thumbWidth, setThumbWidth] = useState(0);
-  const [editing, setEditing] = useState(false);
-  const [nameDraft, setNameDraft] = useState('');
-  const nameInputRef = useRef<HTMLInputElement>(null);
-  const renameAfterMenuRef = useRef(false);
-  const [moving, setMoving] = useState(false);
-  const nearViewport = useNearViewport(thumbRef);
-
-  useEffect(() => {
-    if (!nearViewport || !requestThumbnail) return;
-    return requestThumbnail(classroom.id, classroom.updatedAt);
-  }, [nearViewport, requestThumbnail, classroom.id, classroom.updatedAt]);
-
-  useEffect(() => {
-    const el = thumbRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([entry]) => {
-      setThumbWidth(Math.round(entry.contentRect.width));
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  useEffect(() => {
-    // On phones, wait until the menu releases its focus trap before editing.
-    if (editing && !mobile) nameInputRef.current?.focus();
-  }, [editing, mobile]);
-
-  const isTaskEngineMode = classroom.taskEngineMode === true;
-  const showModeBadge = classroom.interactiveMode || isTaskEngineMode;
-  const ModeBadgeIcon = isTaskEngineMode ? Sparkles : Atom;
-  const modeBadgeLabel = isTaskEngineMode ? 'Vocational Mode' : t('toolbar.interactiveModeLabel');
-
-  const startRename = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setNameDraft(classroom.name);
-    setEditing(true);
-  };
-
-  const commitRename = () => {
-    if (!editing) return;
-    const trimmed = nameDraft.trim();
-    if (trimmed && trimmed !== classroom.name) {
-      onRename(classroom.id, trimmed);
-    }
-    setEditing(false);
-  };
-
-  return (
-    <div
-      className={cn('home-course-card group cursor-pointer', mobile && 'home-course-card-mobile')}
-      role={mobile ? 'link' : undefined}
-      tabIndex={mobile ? 0 : undefined}
-      aria-label={mobile ? classroom.name : undefined}
-      onKeyDown={(event) => {
-        if (
-          mobile &&
-          event.target === event.currentTarget &&
-          event.key === 'Enter' &&
-          !confirmingDelete
-        )
-          onClick();
-      }}
-      onClick={confirmingDelete ? undefined : onClick}
-      draggable={!mobile && !confirmingDelete && !editing && !pendingCourse}
-      onDragStart={(e) => {
-        e.dataTransfer.setData('text/stage-id', classroom.id);
-        e.dataTransfer.effectAllowed = 'move';
-      }}
-      onDragEnd={() => {
-        // Notify folder cards to clear any lingering drop highlight (Escape-
-        // cancelled drags may not fire dragleave on every target).
-        window.dispatchEvent(new CustomEvent('course-drag-end'));
-      }}
-    >
-      {/* Thumbnail — large radius, no border, subtle bg */}
-      <div
-        ref={thumbRef}
-        className="home-course-thumbnail relative w-full aspect-[16/9] rounded-2xl bg-slate-100 dark:bg-slate-800/80 overflow-hidden transition-transform duration-200 group-hover:scale-[1.02]"
-      >
-        {cover && (cover.kind === 'interactive' || thumbWidth > 0) ? (
-          cover.kind === 'slide' ? (
-            <SlideThumbnail
-              slide={cover.slide}
-              size={thumbWidth}
-              viewportSize={cover.slide.viewportSize ?? 1000}
-              viewportRatio={cover.slide.viewportRatio ?? 0.5625}
-            />
-          ) : (
-            <LiveInteractiveCover
-              scene={cover.scene}
-              size={thumbWidth}
-              visible={nearViewport && thumbWidth > 0}
-            />
-          )
-        ) : cover || (cover === undefined && requestThumbnail) ? (
-          // Still loading, or loaded and waiting for the card's width.
-          <ThumbnailSkeleton />
-        ) : (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <div className="size-12 rounded-2xl bg-gradient-to-br from-violet-100 to-blue-100 dark:from-violet-900/30 dark:to-blue-900/30 flex items-center justify-center">
-              <span className="text-xl opacity-50">📄</span>
-            </div>
-          </div>
-        )}
-
-        {showModeBadge && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span
-                aria-label={modeBadgeLabel}
-                onClick={(e) => e.stopPropagation()}
-                className={cn(
-                  'absolute bottom-2 left-2 inline-flex items-center justify-center size-5 rounded-full bg-white/70 dark:bg-slate-900/60 backdrop-blur-sm shadow-sm z-10',
-                  isTaskEngineMode
-                    ? 'text-amber-600 dark:text-amber-300 ring-1 ring-amber-500/35'
-                    : 'text-cyan-600 dark:text-cyan-300 ring-1 ring-cyan-500/30',
-                )}
-              >
-                <ModeBadgeIcon className="size-3" />
-              </span>
-            </TooltipTrigger>
-            {/* Negative sideOffset compensates for the global Tooltip Arrow's
-                rotate-45 bounding box, which Radix reserves as spacing. */}
-            <TooltipContent
-              side="top"
-              align="start"
-              sideOffset={-4}
-              collisionPadding={0}
-              className="text-xs"
-            >
-              {modeBadgeLabel}
-            </TooltipContent>
-          </Tooltip>
-        )}
-
-        {/* Delete — top-right, only on hover */}
-        <AnimatePresence>
-          {!mobile && !confirmingDelete && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-            >
-              <Button
-                size="icon"
-                variant="ghost"
-                className="absolute top-2 right-2 size-7 opacity-0 group-hover:opacity-100 transition-opacity bg-black/30 hover:bg-destructive/80 text-white hover:text-white backdrop-blur-sm rounded-full"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDelete(classroom.id, e);
-                }}
-              >
-                <Trash2 className="size-3.5" />
-              </Button>
-              {!pendingCourse && (
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="absolute top-2 right-11 size-7 opacity-0 group-hover:opacity-100 transition-opacity bg-black/30 hover:bg-black/50 text-white hover:text-white backdrop-blur-sm rounded-full"
-                  onClick={startRename}
-                >
-                  <Pencil className="size-3.5" />
-                </Button>
-              )}
-              {overlay}
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Inline delete confirmation overlay */}
-        <AnimatePresence>
-          {confirmingDelete && !mobile && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-              className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black/50 backdrop-blur-[6px]"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <span className="text-[13px] font-medium text-white/90">
-                {t('classroom.deleteConfirmTitle')}?
-              </span>
-              <div className="flex gap-2">
-                <button
-                  className="px-3.5 py-1 rounded-lg text-[12px] font-medium bg-white/15 text-white/80 hover:bg-white/25 backdrop-blur-sm transition-colors"
-                  onClick={onCancelDelete}
-                >
-                  {t('common.cancel')}
-                </button>
-                <button
-                  className="px-3.5 py-1 rounded-lg text-[12px] font-medium bg-red-500/90 text-white hover:bg-red-500 transition-colors"
-                  onClick={onConfirmDelete}
-                >
-                  {t('classroom.delete')}
-                </button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* Info — outside the thumbnail */}
-      <div className="home-course-meta mt-2.5 px-1 flex items-center gap-2">
-        {mobile && runStatus?.kind === 'paused' && (
-          <span className="home-course-resume">
-            <span>{t('home.resumeGeneration')}</span>
-            <ChevronRight size={12} className="shrink-0" />
-          </span>
-        )}
-        {runStatus ? (
-          <CourseRunStatusLabel status={runStatus} />
-        ) : (
-          <span className="shrink-0 inline-flex items-center rounded-full bg-violet-100 dark:bg-violet-900/30 px-2 py-0.5 text-[11px] font-medium text-violet-600 dark:text-violet-400">
-            {classroom.sceneCount} {t('classroom.slides')} · {formatDate(classroom.updatedAt)}
-          </span>
-        )}
-        {editing ? (
-          <div className="flex-1 min-w-0" onClick={(e) => e.stopPropagation()}>
-            <input
-              ref={nameInputRef}
-              data-home-course-rename
-              value={nameDraft}
-              onChange={(e) => setNameDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === 'Escape') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                }
-                if (e.key === 'Enter') commitRename();
-                if (e.key === 'Escape') setEditing(false);
-              }}
-              onBlur={commitRename}
-              maxLength={100}
-              placeholder={t('classroom.renamePlaceholder')}
-              className="w-full bg-transparent border-b border-violet-400/60 text-[15px] font-medium text-foreground/90 outline-none placeholder:text-muted-foreground/40"
-            />
-          </div>
-        ) : (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <p
-                className="font-medium text-[15px] truncate text-foreground/90 min-w-0 cursor-text"
-                onDoubleClick={pendingCourse ? undefined : startRename}
-              >
-                {classroom.name}
-              </p>
-            </TooltipTrigger>
-            <TooltipContent
-              side="bottom"
-              sideOffset={4}
-              className="!max-w-[min(90vw,32rem)] break-words whitespace-normal"
-            >
-              <div className="flex items-center gap-1.5">
-                <span className="break-all">{classroom.name}</span>
-                <button
-                  className="shrink-0 p-0.5 rounded hover:bg-foreground/10 transition-colors"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    navigator.clipboard.writeText(classroom.name);
-                    toast.success(t('classroom.nameCopied'));
-                  }}
-                >
-                  <Copy className="size-3 opacity-60" />
-                </button>
-              </div>
-            </TooltipContent>
-          </Tooltip>
-        )}
-      </div>
-      {mobile && confirmingDelete && (
-        <div
-          className="home-mobile-delete-confirm"
-          role="alert"
-          onClick={(event) => event.stopPropagation()}
-        >
-          <div className="home-delete-copy">
-            <p className="home-delete-title">{classroom.name}</p>
-            <p>{t('classroom.deleteConfirmTitle')}?</p>
-          </div>
-          <div className="flex gap-3">
-            <button type="button" onClick={onCancelDelete}>
-              {t('common.cancel')}
-            </button>
-            <button type="button" className="text-destructive" onClick={onConfirmDelete}>
-              {t('classroom.delete')}
-            </button>
-          </div>
-        </div>
-      )}
-      {mobile && !confirmingDelete && (
-        <div className="home-mobile-card-actions" onClick={(event) => event.stopPropagation()}>
-          <DropdownMenu
-            onOpenChange={(open) => {
-              if (!open) setMoving(false);
-            }}
-          >
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                className="home-course-more"
-                aria-label={`${t('home.courseOptions')}: ${classroom.name}`}
-              >
-                <MoreHorizontal size={20} />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              className="home-course-menu min-w-44 [&_[data-slot=dropdown-menu-item]]:min-h-11"
-              align="end"
-              onClick={(event) => event.stopPropagation()}
-              onCloseAutoFocus={(event) => {
-                if (renameAfterMenuRef.current) {
-                  event.preventDefault();
-                  renameAfterMenuRef.current = false;
-                  requestAnimationFrame(() => nameInputRef.current?.focus());
-                }
-              }}
-            >
-              {moving ? (
-                <>
-                  <DropdownMenuItem
-                    onSelect={(event) => {
-                      event.preventDefault();
-                      setMoving(false);
-                    }}
-                  >
-                    <ChevronRight size={16} className="rotate-180" />
-                    {t('common.back')}
-                  </DropdownMenuItem>
-                  {overlay}
-                </>
-              ) : (
-                <>
-                  {!pendingCourse && (
-                    <>
-                      <DropdownMenuItem
-                        onClick={(event) => {
-                          renameAfterMenuRef.current = true;
-                          startRename(event);
-                        }}
-                      >
-                        <Pencil size={16} />
-                        {t('classroom.rename')}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onSelect={(event) => {
-                          event.preventDefault();
-                          setMoving(true);
-                        }}
-                      >
-                        <Folder size={16} />
-                        {t('classroom.moveToFolder')}
-                        <ChevronRight size={16} className="ml-auto" />
-                      </DropdownMenuItem>
-                    </>
-                  )}
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onClick={(event) => onDelete(classroom.id, event)}
-                  >
-                    <Trash2 size={16} />
-                    {t('classroom.delete')}
-                  </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      )}
-    </div>
-  );
 }

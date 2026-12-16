@@ -11,14 +11,11 @@
  * that carries it.
  */
 
-export interface MentionRosterMember {
-  id: string;
-  names: readonly (string | undefined)[];
-  role?: string;
-}
+import { PI_REQUEST_BOUNDS } from '@/lib/types/chat';
+import type { MomentRosterMember } from './moment-kind';
 
 /** A roster member under every name the learner may see (empty names are ignored) */
-
+export type MentionRosterMember = MomentRosterMember;
 
 /** A person the @ menu offers */
 export interface MentionCandidate {
@@ -183,7 +180,7 @@ export function splitMentions(
 /**
  * Who the message addresses: the people its mentions name
  * ({@link findMentions}), in the order first mentioned, each once, at most
- * 8.
+ * PI_REQUEST_BOUNDS.addressedAgentIdsMax.
  */
 export function resolveAddressedAgentIds(
   text: string,
@@ -192,7 +189,7 @@ export function resolveAddressedAgentIds(
   const addressed: string[] = [];
   for (const { id } of findMentions(text, roster)) {
     if (!addressed.includes(id)) addressed.push(id);
-    if (addressed.length >= 8) break;
+    if (addressed.length >= PI_REQUEST_BOUNDS.addressedAgentIdsMax) break;
   }
   return addressed;
 }

@@ -37,6 +37,7 @@ import { createLogger } from '@/lib/logger';
 import { MediaStageProvider } from '@/lib/contexts/media-stage-context';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { FileQuestion, Loader2 } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import { useAgentRegistry } from '@/lib/orchestration/registry/store';
 import { defaultClassroomLoadDeps, runClassroomLoad } from '@/lib/classroom/load-classroom';
@@ -45,14 +46,18 @@ import {
   resolveClassroomSurfaceView,
 } from '@/lib/classroom/progressive-load-policy';
 import { useClassroomSession } from '@/lib/classroom/use-classroom-session';
-import { useEditModeFreshness } from '@/lib/classroom/use-edit-mode-freshness';
 import { applySceneDeepLink } from '@/lib/classroom/scene-deep-link';
 import { useRunCourse } from '@/lib/generation-run-client/use-run-course';
+import {
+  ClassroomLayoutContext,
+  useClassroomLayoutObserver,
+} from '@/lib/hooks/use-classroom-layout';
+import { GenerationPausedNotice } from './GenerationPausedNotice';
+import { useOwnClassmatesNotice } from './use-own-classmates-notice';
 import {
   pendingSceneFailureText,
   translateFailureText,
 } from '@/lib/generation-run-client/failure-message';
-import { PblActivityProvider } from '@/components/scene-renderers/pbl/v3/activity-provider';
 
 const log = createLogger('Classroom');
 
@@ -62,15 +67,7 @@ const LOAD_UNAVAILABLE_ERROR = 'load-unavailable';
 // stage_link can become visible shortly before its document. Probe only that
 // explicit availability gap, with a small bounded backoff; media conversion
 // and ordinary failures never enter this schedule.
-export function ClassroomSurface(props: { classroomId: string; variant?: 'page' | 'pane' }) {
-  return (
-    <PblActivityProvider classroomId={props.classroomId}>
-      <ClassroomSurfaceContent {...props} />
-    </PblActivityProvider>
-  );
-}
-
-function ClassroomSurfaceContent({
+export function ClassroomSurface({
   classroomId,
   variant = 'page',
 }: {
@@ -97,7 +94,11 @@ function ClassroomSurfaceContent({
   const loadEpochRef = useRef(0);
 
   const { mayGenerate, refreshOwnership } = useClassroomSession({ classroomId, variant });
-  useEditModeFreshness(classroomId, variant);
+
+  // The responsive layout follows this root's width, not the viewport's: the
+  // workbench pane is narrower than the window it sits in
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const layout = useClassroomLayoutObserver(surfaceRef);
 
   const loadClassroom = useCallback(
     async (isEffectCurrent: () => boolean): Promise<ClassroomLoadOutcome> => {
@@ -295,7 +296,11 @@ function ClassroomSurfaceContent({
   // The pending scene's failure card shows the first outline not yet produced;
   // the run's guidance belongs there only when that is the scene it stopped at.
   const pendingOutlineId = useStageStore((s) => s.generatingOutlines[0]?.id);
-  const failureText = pendingSceneFailureText(runCourse.failure, pendingOutlineId);
+  const failureKey = pendingSceneFailureText(runCourse.failure, pendingOutlineId);
+
+  // A course with its own classmates replaced the learner's preset ones: say
+  // so once, with the choice to always use the preset classmates
+  useOwnClassmatesNotice(!loading && !error && loadedClassroomId === classroomId);
 
   const view = resolveClassroomSurfaceView({
     variant,
@@ -309,21 +314,29 @@ function ClassroomSurfaceContent({
   return (
     <ThemeProvider>
       <MediaStageProvider value={classroomId}>
+        {/* data-ui="v2" scopes the redesigned classroom: later subtree token
+            overrides (e.g. a [data-ui=v2] --muted-foreground retune) hang off
+            this attribute instead of changing the global tokens.
+            @container/classroom makes it the query container for the
+            responsive sizes (--container-tablet / --container-desktop), and
+            data-layout mirrors the JS side (useClassroomLayout). */}
         <div
-          className={
+          ref={surfaceRef}
+          data-ui="v2"
+          data-layout={layout}
+          className={cn(
+            '@container/classroom',
             variant === 'pane'
               ? // A flex CHILD of the pane's row box, so it has to claim both
                 // axes explicitly: `h-full` alone leaves the width to shrink
                 // to content, and the classroom chrome (which layers with
                 // `absolute inset-0`) then has nothing to fill.
                 'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
-              : 'h-app flex flex-col overflow-hidden'
-          }
+              : 'h-app flex flex-col overflow-hidden',
+          )}
         >
-          {view === 'loading' && variant === 'pane' ? (
-            <PaneLoadingSurface label={t('common.loadingClassroom')} />
-          ) : view === 'loading' ? (
-            <div className="flex-1 flex items-center justify-center bg-gray-50 dark:bg-gray-900">
+          {view === 'loading' ? (
+            <div className="flex-1 flex items-center justify-center bg-page">
               <div className="flex flex-col items-center gap-3 text-muted-foreground">
                 <Loader2 className="h-8 w-8 animate-spin" />
                 <p>{t('common.loadingClassroom')}</p>
@@ -335,7 +348,7 @@ function ClassroomSurfaceContent({
             // the answer. One message for "deleted" and for "never existed" —
             // see the state's declaration.
             <div
-              className="flex-1 flex items-center justify-center bg-gray-50 dark:bg-gray-900"
+              className="flex-1 flex items-center justify-center bg-page"
               data-testid="classroom-not-found"
             >
               <div className="flex flex-col items-center gap-3 text-center max-w-md px-6">
@@ -352,7 +365,7 @@ function ClassroomSurfaceContent({
             </div>
           ) : view === 'error' ? (
             <div
-              className="flex-1 flex items-center justify-center bg-gray-50 dark:bg-gray-900"
+              className="flex-1 flex items-center justify-center bg-page"
               data-testid="classroom-load-error"
             >
               <div className="text-center">
@@ -380,46 +393,21 @@ function ClassroomSurfaceContent({
               </div>
             </div>
           ) : (
-            <Stage
-              classroomId={classroomId}
-              generationFailureMessage={failureText && translateFailureText(failureText, t)}
-              onRetryOutline={mayGenerate && runCourse.runId ? runCourse.retryOutline : undefined}
-            />
+            <ClassroomLayoutContext.Provider value={layout}>
+              {mayGenerate && runCourse.paused && (
+                <GenerationPausedNotice pause={runCourse.paused} onRetry={runCourse.retryRun} />
+              )}
+              <Stage
+                classroomId={classroomId}
+                generationFailureMessage={
+                  failureKey ? translateFailureText(failureKey, t) : undefined
+                }
+                onRetryOutline={mayGenerate && runCourse.runId ? runCourse.retryOutline : undefined}
+              />
+            </ClassroomLayoutContext.Provider>
           )}
         </div>
       </MediaStageProvider>
     </ThemeProvider>
-  );
-}
-
-/**
- * A pane's classroom while its document loads: the ground and the dock where they
- * are about to be, so switching course tabs swaps the content in place rather than
- * flashing a different layout for the moment a load takes. The spinner comes in only
- * if the load turns out to be a real wait.
- */
-function PaneLoadingSurface({ label }: { readonly label: string }) {
-  return (
-    <div
-      className="classroom-pane-loading flex min-h-0 flex-1 flex-col"
-      data-testid="classroom-pane-loading"
-    >
-      <div className="classroom-pane-loading-canvas flex min-h-0 flex-1 items-center justify-center bg-gray-50 dark:bg-gray-900">
-        <div className="ws-load-late flex flex-col items-center gap-3 text-muted-foreground">
-          <Loader2 className="h-8 w-8 animate-spin" />
-          <p>{label}</p>
-        </div>
-      </div>
-      <div className="classroom-pane-loading-dock h-[192px] shrink-0 border-t border-gray-100 bg-white/60 dark:border-gray-800 dark:bg-gray-800/60">
-        <div className="classroom-pane-loading-mobile" aria-hidden="true">
-          <div className="classroom-pane-loading-roles">
-            <span />
-            <span />
-            <span />
-          </div>
-          <div className="classroom-pane-loading-speech" />
-        </div>
-      </div>
-    </div>
   );
 }

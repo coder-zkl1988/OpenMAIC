@@ -108,11 +108,11 @@ describe('the classroom page header with the workbench', () => {
 });
 
 describe('the classroom page header without the workbench', () => {
-  it('is the classic header, unchanged', () => {
+  it('shows the current scene and standalone actions in the classic header', () => {
     const html = render({ onToggleEditMode: vi.fn() });
     expect(html).not.toContain('classroom-full-header');
     expect(html).toContain('classroom-exit');
-    expect(html).toContain('stage.currentScene');
+    expect(html).toContain('Leaves');
     expect(html).toContain('language-switcher');
   });
 });

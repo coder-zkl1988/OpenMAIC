@@ -36,6 +36,7 @@ import {
   type ModelMessage,
   type ToolSet,
 } from 'ai';
+export { applyPromptCaching, isAnthropicClaudeModel } from '@/lib/ai/prompt-cache';
 import { applyPromptCaching } from '@/lib/ai/prompt-cache';
 import { streamLLM } from '@/lib/ai/llm';
 import { mapStreamPart, readStreamDelta } from '@/lib/ai/stream-parts';
