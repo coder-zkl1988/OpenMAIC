@@ -147,8 +147,9 @@ const initialFormState: FormState = {
   vocationalTestMode: false,
 };
 
-function HomePage() {
-  const { t } = useI18n();
+/** The Classic home rendered at `/` when the workbench entry is off. */
+export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number }) {
+  const { t, locale } = useI18n();
   const { theme, setTheme } = useTheme();
   const router = useRouter();
   const mobile = useMobileLayout();
@@ -560,7 +561,7 @@ function HomePage() {
   };
 
   // Attached materials upload and extract at once; Generate waits for them.
-  const courseMaterials = useCourseMaterials();
+  const courseMaterials = useCourseMaterials(locale);
   const reportRemovedMaterials = useCallback(
     (message: string) => {
       setMaterialNotice(message);
@@ -695,6 +696,7 @@ function HomePage() {
 
   const generationToolbar = (
     <GenerationToolbar
+      maxDocumentBytes={maxDocumentBytes}
       materialView={mobile ? (mobileMaterialsOpen ? 'panel' : 'entry') : 'popover'}
       onMaterialOpen={mobile ? openMobileMaterials : undefined}
       courseMaterials={courseMaterials.materials}
@@ -718,7 +720,7 @@ function HomePage() {
     <div
       data-testid="home-page"
       data-mobile={mobile}
-      className="home-page min-h-[100dvh] w-full bg-gradient-to-b from-slate-50 to-slate-100 dark:from-slate-950 dark:to-slate-900 flex flex-col items-center p-4 pt-16 md:p-8 md:pt-16 overflow-x-hidden"
+      className="home-page min-h-app w-full bg-gradient-to-b from-slate-50 to-slate-100 dark:from-slate-950 dark:to-slate-900 flex flex-col items-center p-4 pt-16 md:p-8 md:pt-16 overflow-x-hidden"
     >
       <input
         ref={fileInputRef}
@@ -751,7 +753,7 @@ function HomePage() {
       {/* Shared language, theme and desktop settings controls. */}
       <div
         ref={toolbarRef}
-        className="home-top-tools fixed top-4 right-4 z-50 flex items-center gap-1 bg-white/60 dark:bg-gray-800/60 backdrop-blur-md px-2 py-1.5 rounded-full border border-gray-100/50 dark:border-gray-700/50 shadow-sm"
+        className="home-top-tools fixed top-[calc(1rem+var(--desktop-titlebar-height))] right-4 z-50 flex items-center gap-1 bg-white/60 dark:bg-gray-800/60 backdrop-blur-md px-2 py-1.5 rounded-full border border-gray-100/50 dark:border-gray-700/50 shadow-sm"
       >
         {/* Language Selector */}
         <LanguageSwitcher onOpen={() => setThemeOpen(false)} />
@@ -2339,9 +2341,4 @@ function ClassroomCard({
       )}
     </div>
   );
-}
-
-/** The classic home, rendered at `/` whenever the workbench entry is off (see `app/page.tsx`). */
-export function ClassicHomePage() {
-  return <HomePage />;
 }

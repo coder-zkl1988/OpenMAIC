@@ -36,6 +36,7 @@ import {
   type ModelMessage,
   type ToolSet,
 } from 'ai';
+import { applyPromptCaching } from '@/lib/ai/prompt-cache';
 import { streamLLM } from '@/lib/ai/llm';
 import { mapStreamPart, readStreamDelta } from '@/lib/ai/stream-parts';
 import { preservesReasoningForModel } from '@/lib/ai/providers';
@@ -49,6 +50,8 @@ import {
 import { replayToolCallArguments, toolCallArguments } from './tool-call-arguments';
 import { requestStateTail } from './request-state-tail';
 import { hostStateTailMessage } from '@/lib/ai/request-state-tail';
+
+type ReasoningBlock = ThinkingContent & { providerMetadata?: ToolCallProviderMetadata };
 
 /**
  * Local re-implementation of pi-ai's `AssistantMessageEventStream` queue. pi
@@ -132,7 +135,7 @@ const EMPTY_USAGE = {
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 };
 
-const lengthToolCallMessages = new WeakSet<AssistantMessage>();
+const lengthToolCallCounts = new WeakMap<AssistantMessage, number>();
 
 /**
  * Identity-only provenance for the one terminal condition that needs the
@@ -140,7 +143,12 @@ const lengthToolCallMessages = new WeakSet<AssistantMessage>();
  * or any serializable transport metadata.
  */
 export function hasLengthToolCallProvenance(message: AssistantMessage): boolean {
-  return lengthToolCallMessages.has(message);
+  return lengthToolCallCounts.has(message);
+}
+
+/** Counts parsed tool calls stripped from a length-truncated model response. */
+export function getLengthToolCallCount(message: AssistantMessage): number | undefined {
+  return lengthToolCallCounts.get(message);
 }
 
 export interface CallLlmStreamFnOptions {
@@ -166,9 +174,24 @@ export interface CallLlmStreamFnOptions {
   responseIdleTimeoutMs?: number;
   /** Upstream execution feedback, before presentation throttling; never a local heartbeat. */
   onProgress?: () => void;
+  /** The request failure before Pi reduces it to its errorMessage string. */
+  onError?: (error: unknown) => void;
   source?: string;
   /** Optional abort signal forwarded to the underlying streamLLM call. */
   abortSignal?: AbortSignal;
+  /**
+   * Marker that splits the system prompt into segments, from the most stable
+   * to the most volatile. It is always removed before the call; with
+   * `promptCaching` the segments become separately cacheable system blocks.
+   */
+  systemPromptSegmentBreak?: string;
+  /**
+   * Anthropic prompt caching, for Claude models only: every system segment
+   * but the last, and the newest message, become cache breakpoints, so a
+   * multi-step loop re-reads its growing prefix instead of paying for it on
+   * every step. Other providers are unaffected.
+   */
+  promptCaching?: boolean;
 }
 
 /**
@@ -186,6 +209,11 @@ export interface CallLlmStreamFnOptions {
 export function createPartMapper(
   partial: AssistantMessage,
   push: (event: AssistantMessageEvent) => void,
+  /**
+   * Keep each reasoning item's provider metadata on its block, for a model
+   * whose next request carries the reasoning back (`preservesReasoning`).
+   */
+  { keepReasoningMetadata = false }: { keepReasoningMetadata?: boolean } = {},
 ) {
   // A single "active" content block (text or thinking). Switching delta type, a
   // tool call, an explicit reasoning-end, or finalize closes it — so interleaved
@@ -231,6 +259,17 @@ export function createPartMapper(
       (partial.content[active.index] as ThinkingContent).thinking = active.buf;
       push({ type: 'thinking_delta', contentIndex: active.index, delta, partial });
     } else if (part.type === 'reasoning-end') {
+      // A stateless Responses call can finish a reasoning item with only its
+      // encrypted payload. Keep the metadata even without a text delta.
+      const metadata = keepReasoningMetadata ? captureToolCallMetadata(part) : undefined;
+      if (metadata) {
+        const block: ReasoningBlock =
+          active?.kind === 'thinking'
+            ? (partial.content[active.index] as ReasoningBlock)
+            : { type: 'thinking', thinking: '' };
+        block.providerMetadata = metadata;
+        if (active?.kind !== 'thinking') partial.content.push(block);
+      }
       if (active?.kind === 'thinking') closeActive();
     } else if (mapped?.type === 'tool-call') {
       closeActive();
@@ -295,7 +334,10 @@ async function pump(
 
   stream.push({ type: 'start', partial });
 
-  const mapper = createPartMapper(partial, (event) => stream.push(event));
+  const replaysReasoning = preservesReasoningForModel(opts.languageModel);
+  const mapper = createPartMapper(partial, (event) => stream.push(event), {
+    keepReasoningMetadata: replaysReasoning,
+  });
   let settled = false;
   let cleanupAbortListeners = () => {};
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -348,6 +390,7 @@ async function pump(
     mapper.finalize();
     removeExecutableToolCalls();
     partial.stopReason = reason;
+    if (reason === 'error') opts.onError?.(error);
     partial.errorMessage = errorMessage(
       error,
       reason === 'aborted' ? 'Operation aborted' : 'LLM stream error',
@@ -373,7 +416,12 @@ async function pump(
     switch (finishReason) {
       case 'length':
         settled = true;
-        if (hasToolCall) lengthToolCallMessages.add(partial);
+        if (hasToolCall) {
+          lengthToolCallCounts.set(
+            partial,
+            partial.content.filter((part) => part.type === 'toolCall').length,
+          );
+        }
         removeExecutableToolCalls();
         partial.stopReason = 'length';
         cleanupAbortListeners();
@@ -442,18 +490,23 @@ async function pump(
         ? Math.min(opts.maxOutputTokens, requestedMaxTokens)
         : (requestedMaxTokens ?? opts.maxOutputTokens);
     armIdleTimer();
+    const prompt = applyPromptCaching(
+      context.systemPrompt,
+      [
+        ...toModelMessages(context.messages, {
+          includeReasoning: replaysReasoning,
+          includeToolImages: opts.supportsToolImages,
+          includeUserImages: opts.includeUserImages,
+        }),
+        ...(requestStateTail(context) ? [hostStateTailMessage(requestStateTail(context))] : []),
+      ],
+      opts,
+    );
     const result = await streamLLM(
       {
         model: opts.languageModel,
-        system: context.systemPrompt,
-        messages: [
-          ...toModelMessages(context.messages, {
-            includeReasoning: preservesReasoningForModel(opts.languageModel),
-            includeToolImages: opts.supportsToolImages,
-            includeUserImages: opts.includeUserImages,
-          }),
-          ...(requestStateTail(context) ? [hostStateTailMessage(requestStateTail(context))] : []),
-        ],
+        system: prompt.system,
+        messages: prompt.messages,
         tools: toAiTools(context.tools ?? []),
         toolChoice: 'auto',
         // pi's loop owns multi-step; one LLM turn per streamFn call.
@@ -584,7 +637,12 @@ export function toModelMessages(
       for (const c of m.content) {
         if (c.type === 'text') parts.push({ type: 'text', text: c.text });
         else if (c.type === 'thinking' && options.includeReasoning) {
-          parts.push({ type: 'reasoning', text: c.thinking });
+          const metadata = (c as ReasoningBlock).providerMetadata;
+          parts.push({
+            type: 'reasoning',
+            text: c.thinking,
+            ...(metadata ? { providerOptions: metadata } : {}),
+          });
         } else if (c.type === 'toolCall') {
           const part: Record<string, unknown> = {
             type: 'tool-call',

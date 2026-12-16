@@ -18,7 +18,88 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Brand primary scale (Ant Design purple, see the design Tokens board).
+   Static values with no dark remap, like any Tailwind palette: they generate
+   bg-primary-1 … text-primary-10 next to the existing bg-primary (which stays
+   the theme-aware --primary, = primary-6 in light). In dark mode, prefer the
+   accent-* role tokens below over raw scale steps for text and fills. */
+@theme {
+  --color-primary-1: #f9f0ff;
+  --color-primary-2: #efdbff;
+  --color-primary-3: #d3adf7;
+  --color-primary-4: #b37feb;
+  --color-primary-5: #9254de;
+  --color-primary-6: #722ed1;
+  --color-primary-7: #531dab;
+  --color-primary-8: #391085;
+  --color-primary-9: #22075e;
+  --color-primary-10: #120338;
+}
+
+/* Classroom container sizes (TabletLandscape / TabletPortrait boards). The
+   classroom root is `@container/classroom`, so these resolve against its
+   width, which also covers the narrower workbench pane:
+     @desktop/classroom:      ≥ 1200px  desktop chrome
+     @max-desktop/classroom:  < 1200px  tablet landscape and stacked (touch)
+     @max-tablet/classroom:   <  900px  stacked
+     @max-phone/classroom:    <  600px  phone
+   The JS twin is lib/hooks/use-classroom-layout.ts; keep both in sync (it also
+   stacks a portrait root below 1200px, which a width query cannot see). A
+   desktop threshold above ~1265px would flip the 1280px e2e viewport (minus
+   the scrollbar gutter) into the tablet layout. */
+@theme {
+  --container-phone: 37.5rem;
+  --container-tablet: 56.25rem;
+  --container-desktop: 75rem;
+}
+
+/* Design role → utility map (redesigned surfaces use these instead of raw
+   gray/slate/zinc/violet classes or muted-foreground opacity steps). The
+   design board's text-primary / text-secondary are named fg / fg-secondary
+   here, because text-primary and text-secondary already resolve to the purple
+   --primary and the grey shadcn --secondary background.
+     text-primary (board)   → text-fg              titles, body
+     text-secondary (board) → text-fg-secondary    secondary text, button labels
+     text-tertiary (board)  → text-fg-tertiary     captions, timestamps, empty states
+     icon                   → text-icon            clickable icons
+     icon-muted             → text-icon-muted      decorative icons, never text
+     border                 → border-line          strokes, dividers
+     border-strong          → border-line-strong   switch track, idle inputs
+     bg-subtle              → bg-subtle            soft fills, disabled
+     bg-page                → bg-page              home + classroom page background
+                            → to-page-end          bottom stop of the home page gradient
+     primary-1 / -3 / -6 / -7 → bg-accent-soft / border-accent-line /
+                              text-accent-text / hover:text-accent-hover
+     semantic pairs         → text-{interactive,warning,danger,success} on
+                              bg-{interactive,warning,danger,success}-soft;
+                              text-warning-foreground on a solid bg-warning
+   --muted-foreground, --background and --border are intentionally unchanged
+   globally; retune them only inside a scoped [data-ui=v2] subtree. */
 @theme inline {
+  --color-fg: var(--fg);
+  --color-fg-secondary: var(--fg-secondary);
+  --color-fg-tertiary: var(--fg-tertiary);
+  --color-icon: var(--icon);
+  --color-icon-muted: var(--icon-muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-subtle: var(--subtle);
+  --color-page: var(--page);
+  --color-page-end: var(--page-end);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-line: var(--accent-line);
+  --color-accent-text: var(--accent-text);
+  --color-accent-hover: var(--accent-hover);
+  --color-interactive: var(--interactive);
+  --color-interactive-soft: var(--interactive-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
@@ -101,72 +182,35 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  /* Design role tokens (light values from the design Tokens board). */
+  --fg: #0a0a0a;
+  --fg-secondary: #404040;
+  --fg-tertiary: #666666;
+  --icon: #525252;
+  --icon-muted: #737373;
+  --line: #e5e5e5;
+  --line-strong: #d4d4d4;
+  --subtle: #f5f5f5;
+  --page: #f8fafc;
+  --page-end: #f1f5f9;
+  --accent-soft: #f9f0ff;
+  --accent-line: #d3adf7;
+  --accent-text: #722ed1;
+  --accent-hover: #531dab;
+  --interactive: #0e7490;
+  --interactive-soft: #ecfeff;
+  --warning: #b45309;
+  --warning-soft: #fef3c7;
+  /* Text on a solid bg-warning fill (white on #b45309 is 5:1). */
+  --warning-foreground: #ffffff;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
+  --success: #047857;
+  --success-soft: #ecfdf5;
 }
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: #8b47ea;
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.371 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.809 0.105 251.813);
-  --chart-2: oklch(0.623 0.214 259.815);
-  --chart-3: oklch(0.546 0.245 262.881);
-  --chart-4: oklch(0.488 0.243 264.376);
-  --chart-5: oklch(0.424 0.199 265.638);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
-}
-
-@layer base {
-  * {
-    @apply border-border outline-ring/50;
-  }
-  html {
-    /* Always render the vertical scrollbar so layout doesn't horizontally
-       shift when content grows/shrinks across the viewport-height threshold
-       (e.g. expanding/collapsing recent classrooms). scrollbar-gutter:
-       stable doesn't cover every browser/config combo we see, so fall back
-       to forcing overflow-y: scroll as well. */
-    scrollbar-gutter: stable;
-    overflow-y: scroll;
-  }
-  body {
-    @apply bg-background text-foreground;
-  }
-  /* Radix modal overlays wrap with `react-remove-scroll`, which compensates
-     for the removed page scrollbar by adding right-side body spacing. This
-     app already reserves the scrollbar gutter on <html> (above), so that
-     extra compensation creates a visible horizontal layout shift when opening
-     Settings on the homepage/classroom shells. Keep Radix's modal focus and
-     interaction locking, but neutralize only the redundant gap compensation. */
-  body[data-maic-editor='true'],
-  body[data-scroll-locked] {
-    padding-right: 0 !important;
-    margin-right: 0 !important;
-  }
-}
-/* Keep document scrolling and viewport-based anchors intact. Only desktop
-   reserves the in-page title bar, and only real overflow gets a scrollbar. */
+/* The Electron window uses a hidden native titlebar and renders its drag area
+   inside the page. Browsers keep the normal document flow and scrollbar. */
 html[data-openmaic-desktop] {
   --desktop-titlebar-height: 32px;
   scrollbar-gutter: auto;
@@ -178,7 +222,6 @@ html[data-openmaic-desktop] body {
   padding-top: var(--desktop-titlebar-height);
 }
 
-/* Element fullscreen has its own viewport and does not contain the title bar. */
 html[data-openmaic-desktop]:fullscreen,
 html[data-openmaic-desktop]:has(:fullscreen) {
   --desktop-titlebar-height: 0px;
@@ -224,6 +267,107 @@ html.dark[data-openmaic-desktop] .desktop-titlebar {
   min-height: var(--app-viewport-height);
 }
 
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: #8b47ea;
+  /* White, not near-black: near-black on #8b47ea is 3.57:1 and fails AA;
+     white is 4.81:1. */
+  --primary-foreground: #ffffff;
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.371 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.809 0.105 251.813);
+  --chart-2: oklch(0.623 0.214 259.815);
+  --chart-3: oklch(0.546 0.245 262.881);
+  --chart-4: oklch(0.488 0.243 264.376);
+  --chart-5: oklch(0.424 0.199 265.638);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+  /* Design role tokens, dark. The boards are light-only, so these follow the
+     accent-role remap: neutral text steps lighten, the accent moves to
+     primary-4 (text) / primary-5 (hover), and soft fills become translucent
+     tints instead of the light-only primary-1 / -50 swatches. */
+  --fg: #fafafa;
+  --fg-secondary: #d4d4d4;
+  --fg-tertiary: #a3a3a3;
+  --icon: #d4d4d4;
+  --icon-muted: #a3a3a3;
+  --line: oklch(1 0 0 / 10%);
+  --line-strong: oklch(1 0 0 / 15%);
+  --subtle: oklch(0.269 0 0);
+  --page: #0a0a0a;
+  --page-end: #141414;
+  --accent-soft: rgba(146, 84, 222, 0.16);
+  --accent-line: #531dab;
+  --accent-text: #b37feb;
+  --accent-hover: #9254de;
+  --interactive: #67e8f9;
+  --interactive-soft: rgba(6, 182, 212, 0.14);
+  --warning: #fcd34d;
+  --warning-soft: rgba(245, 158, 11, 0.16);
+  --warning-foreground: #0a0a0a;
+  --danger: #f87171;
+  --danger-soft: rgba(239, 68, 68, 0.16);
+  --success: #6ee7b7;
+  --success-soft: rgba(16, 185, 129, 0.16);
+}
+
+/* Redesigned surfaces (home and classroom roots carry data-ui="v2"): the
+   shadcn muted text inside them follows the design's tertiary text, #666 in
+   light (5.7:1 on white, vs 4.6:1 for the global #737373) and the dark
+   fg-tertiary in dark. Scoped on purpose: the global --muted-foreground stays
+   untouched for the rest of the app. Portalled popovers and dialogs render
+   outside the subtree and keep the global value. */
+[data-ui='v2'] {
+  --muted-foreground: var(--fg-tertiary);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    /* Always render the vertical scrollbar so layout doesn't horizontally
+       shift when content grows/shrinks across the viewport-height threshold
+       (e.g. expanding/collapsing recent classrooms). scrollbar-gutter:
+       stable doesn't cover every browser/config combo we see, so fall back
+       to forcing overflow-y: scroll as well. */
+    scrollbar-gutter: stable;
+    overflow-y: scroll;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  /* Radix modal overlays wrap with `react-remove-scroll`, which compensates
+     for the removed page scrollbar by adding right-side body spacing. This
+     app already reserves the scrollbar gutter on <html> (above), so that
+     extra compensation creates a visible horizontal layout shift when opening
+     Settings on the homepage/classroom shells. Keep Radix's modal focus and
+     interaction locking, but neutralize only the redundant gap compensation. */
+  body[data-maic-editor='true'],
+  body[data-scroll-locked] {
+    padding-right: 0 !important;
+    margin-right: 0 !important;
+  }
+}
 /* ProseMirror Editor Styles */
 .prosemirror-editor {
   cursor: text;
@@ -346,6 +490,17 @@ body[data-maic-editor='true'] .editable-element-text li,
   }
   50% {
     height: 11px;
+  }
+}
+
+/* Caption strip "speaking" wave (Classroom.dc.html .wave) */
+@keyframes caption-wave {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
   }
 }
 
@@ -589,19 +744,6 @@ body[data-maic-editor='true'] .editable-element-text li,
   }
 }
 
-/* Breathing animation for interactive mode button */
-@keyframes interactive-mode-breathe {
-  0%,
-  100% {
-    opacity: 0.3;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.7;
-    transform: scale(1.08);
-  }
-}
-
 /* PBL v2 — thinking dots pulse (wider swing for visibility on dark bg) */
 @keyframes think-dot-pulse {
   0%,
@@ -675,4 +817,14 @@ body[data-maic-editor='true'] .editable-element-text li,
   select {
     font-size: max(16px, 0.9em) !important;
   }
+}
+
+
+/* Keep the iframe and its controls in the same stage when native fullscreen is unavailable. */
+[data-classroom-stage]:has([data-window-presentation='true']) {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  width: 100%;
+  height: 100%;
 }

@@ -32,6 +32,7 @@ import type {
   PlaybackSnapshot,
   TriggerEvent,
   Effect,
+  HandState,
 } from './types';
 import type { AudioPlayer } from '@/lib/utils/audio-player';
 import type { LegacySpeechAction } from '@/lib/types/action';
@@ -65,6 +66,12 @@ export class PlaybackEngine {
   // Discussion state save
   private savedSceneIndex: number | null = null;
   private savedActionIndex: number | null = null;
+
+  // A learner can raise a hand while a speech or drawing is in flight. The
+  // request is delivered at the next action boundary so the current line is
+  // not cut short.
+  private queuedInterrupt: { kind: 'question'; text: string } | { kind: 'hand' } | null = null;
+  private handCall: 'boundary' | 'paused' | 'idle' | null = null;
 
   // Discussion topic state
   private currentTopicState: TopicState | null = null;
@@ -122,6 +129,77 @@ export class PlaybackEngine {
     return this.savedSceneIndex !== null;
   }
 
+  /** Queue a question until the current lecture action finishes. */
+  queueUserInterrupt(text: string): boolean {
+    if (this.mode !== 'playing' || !text.trim() || this.queuedInterrupt !== null) return false;
+    if (this.currentTrigger || this.triggerDelayTimer) return false;
+    this.queuedInterrupt = { kind: 'question', text };
+    return true;
+  }
+
+  /** Raise a hand without a question. */
+  raiseHand(): boolean {
+    if (this.mode === 'live' || this.handCall !== null || this.queuedInterrupt !== null) {
+      return false;
+    }
+    if (this.mode === 'playing') {
+      this.queuedInterrupt = { kind: 'hand' };
+      return true;
+    }
+    this.callHand(this.mode === 'paused' ? 'paused' : 'idle');
+    return true;
+  }
+
+  /** Attach typed text to a hand that is waiting at a boundary. */
+  attachQuestion(text: string): boolean {
+    if (!text.trim() || this.queuedInterrupt?.kind !== 'hand') return false;
+    this.queuedInterrupt = { kind: 'question', text };
+    return true;
+  }
+
+  /** Withdraw a waiting or called hand. */
+  lowerHand(): boolean {
+    if (this.queuedInterrupt?.kind === 'hand') {
+      this.queuedInterrupt = null;
+      return true;
+    }
+    if (this.handCall === null) return false;
+    const position = this.handCall;
+    this.handCall = null;
+    if (position !== 'idle' && this.mode === 'paused') this.resume();
+    return true;
+  }
+
+  getHandState(): HandState | null {
+    if (this.handCall !== null) return 'called';
+    return this.queuedInterrupt ? 'raised' : null;
+  }
+
+  hasQueuedInterrupt(): boolean {
+    return this.queuedInterrupt !== null;
+  }
+
+  cancelQueuedInterrupt(): string | null {
+    const queued = this.queuedInterrupt;
+    this.queuedInterrupt = null;
+    return queued?.kind === 'question' ? queued.text : null;
+  }
+
+  /** Deliver a queued question or hand immediately, such as when pausing. */
+  flushQueuedInterrupt(): boolean {
+    const queued = this.queuedInterrupt;
+    if (!queued) return false;
+    this.queuedInterrupt = null;
+    if (queued.kind === 'question') {
+      this.deliverQueuedQuestion(queued.text);
+    } else {
+      this.callHand(
+        this.mode === 'playing' ? 'paused' : this.mode === 'paused' ? 'paused' : 'idle',
+      );
+    }
+    return true;
+  }
+
   /** Scene id at the current playback position (post-restore engine state) */
   getCurrentSceneId(): string | null {
     return this.scenes[this.sceneIndex]?.id ?? null;
@@ -140,6 +218,8 @@ export class PlaybackEngine {
   /** Restore playback position from a snapshot */
   restoreFromSnapshot(snapshot: PlaybackSnapshot): void {
     this.pendingNavigationSpeechIndex = null;
+    this.queuedInterrupt = null;
+    this.handCall = null;
     this.sceneIndex = snapshot.sceneIndex;
     this.actionIndex = snapshot.actionIndex;
     this.consumedDiscussions = new Set(snapshot.consumedDiscussions);
@@ -155,6 +235,8 @@ export class PlaybackEngine {
     this.sceneIndex = 0;
     this.actionIndex = 0;
     this.pendingNavigationSpeechIndex = null;
+    this.queuedInterrupt = null;
+    this.handCall = null;
     this.invalidatePlaybackGeneration();
     this.setMode('playing');
     this.processNext();
@@ -191,6 +273,8 @@ export class PlaybackEngine {
     this.actionIndex = 0;
     this.savedSceneIndex = null;
     this.savedActionIndex = null;
+    this.queuedInterrupt = null;
+    this.handCall = null;
     this.currentTopicState = null;
     this.currentTrigger = null;
     this.actionEngine.resetPlaybackVisualState();
@@ -334,6 +418,8 @@ export class PlaybackEngine {
     this.actionIndex = 0;
     this.savedSceneIndex = null;
     this.savedActionIndex = null;
+    this.queuedInterrupt = null;
+    this.handCall = null;
     this.currentTopicState = null;
     this.currentTrigger = null;
   }
@@ -359,6 +445,7 @@ export class PlaybackEngine {
 
     // Mark consumed so it won't re-trigger on replay
     this.markDiscussionConsumed(this.currentTrigger.id);
+    this.callbacks.onDiscussionOutcome?.(this.currentTrigger, 'joined');
 
     // Save lecture state — keep actionIndex as-is (past the discussion).
     // Discussions are placed after all speech actions, so the preceding
@@ -381,8 +468,9 @@ export class PlaybackEngine {
   }
 
   /** User clicks "Skip" on ProactiveCard → consumed → processNext */
-  skipDiscussion(): void {
+  skipDiscussion(outcome: 'skipped' | 'auto_skipped' = 'skipped'): void {
     if (this.currentTrigger) {
+      this.callbacks.onDiscussionOutcome?.(this.currentTrigger, outcome);
       this.markDiscussionConsumed(this.currentTrigger.id);
       this.currentTrigger = null;
     }
@@ -438,6 +526,9 @@ export class PlaybackEngine {
   /** User sends a message during playback → interrupt → live mode */
   handleUserInterrupt(text: string): void {
     this.invalidatePlaybackGeneration();
+    const calledAtBoundary = this.handCall === 'boundary';
+    this.handCall = null;
+    this.queuedInterrupt = null;
     if (this.mode === 'playing' || this.mode === 'paused') {
       // Save lecture state BEFORE stopping audio — actionIndex was already
       // incremented by processNext, so subtract 1 to replay the interrupted
@@ -445,7 +536,9 @@ export class PlaybackEngine {
       // position (e.g. live → paused → new message).
       if (this.savedSceneIndex === null) {
         this.savedSceneIndex = this.sceneIndex;
-        this.savedActionIndex = Math.max(0, this.actionIndex - 1);
+        this.savedActionIndex = calledAtBoundary
+          ? this.actionIndex
+          : Math.max(0, this.actionIndex - 1);
       }
 
       // Cancel pending trigger delay
@@ -522,6 +615,31 @@ export class PlaybackEngine {
     this.callbacks.onModeChange?.(mode);
   }
 
+  private deliverQueuedQuestion(text: string): void {
+    this.invalidatePlaybackGeneration();
+    if (this.savedSceneIndex === null) {
+      this.savedSceneIndex = this.sceneIndex;
+      // The action that just completed must not replay when a hand was queued.
+      this.savedActionIndex = this.actionIndex;
+    }
+    this.callbacks.onProgress?.(this.getSnapshot());
+    this.currentTopicState = 'active';
+    this.setMode('live');
+    this.audioPlayer.stop();
+    this.browserSpeech.stop();
+    this.callbacks.onUserInterrupt?.(text);
+  }
+
+  private callHand(position: 'boundary' | 'paused' | 'idle'): void {
+    this.handCall = position;
+    if (position === 'boundary' || (position === 'paused' && this.mode === 'playing')) {
+      this.setMode('paused');
+      this.audioPlayer.stop();
+      this.browserSpeech.stop();
+    }
+    this.callbacks.onHandCalled?.({ atBoundary: position === 'boundary' });
+  }
+
   private restoreSavedLectureState(): void {
     if (this.savedSceneIndex !== null && this.savedActionIndex !== null) {
       this.sceneIndex = this.savedSceneIndex;
@@ -561,6 +679,14 @@ export class PlaybackEngine {
    */
   private async processNext(generation: number = this.playbackGeneration): Promise<void> {
     if (this.mode !== 'playing' || !this.isCurrentGeneration(generation)) return;
+
+    if (this.queuedInterrupt) {
+      const queued = this.queuedInterrupt;
+      this.queuedInterrupt = null;
+      if (queued.kind === 'question') this.deliverQueuedQuestion(queued.text);
+      else this.callHand('boundary');
+      return;
+    }
 
     // Check for scene boundary (fire scene change callback at start of each new scene)
     if (this.actionIndex === 0 && this.sceneIndex < this.scenes.length) {
@@ -695,6 +821,15 @@ export class PlaybackEngine {
           this.callbacks.isAgentSelected &&
           !this.callbacks.isAgentSelected(discussionAction.agentId)
         ) {
+          this.callbacks.onDiscussionOutcome?.(
+            {
+              id: discussionAction.id,
+              question: discussionAction.topic,
+              prompt: discussionAction.prompt,
+              agentId: discussionAction.agentId,
+            },
+            'not_shown',
+          );
           this.markDiscussionConsumed(discussionAction.id);
           this.processNext(generation);
           return;

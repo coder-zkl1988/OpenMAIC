@@ -3,13 +3,25 @@
 import { useState, useRef, useEffect, useCallback, useSyncExternalStore } from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { X, Settings, Boxes, CreditCard, GraduationCap, Sparkles } from 'lucide-react';
+import {
+  X,
+  Settings,
+  Boxes,
+  CreditCard,
+  GraduationCap,
+  Sparkles,
+  BarChart3,
+  MonitorDown,
+  UserRound,
+} from 'lucide-react';
+import { toast } from 'sonner';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { useAgentRuntimeAvailable } from '@/lib/hooks/use-agent-runtime-available';
 import { settingsSections } from '@/lib/model-settings/shape';
 import { useModelSettingsView } from '@/lib/model-settings/use-model-settings';
 import { cn } from '@/lib/utils';
 import { sandboxRequest } from '@/components/sandbox/client';
+import { AccountSettings } from './account-settings';
 import { SandboxSettings } from './sandbox-settings';
 import { GeneralSettings } from './general-settings';
 import { SkillSettings } from './skill-settings';
@@ -34,6 +46,7 @@ interface SettingsDialogProps {
 }
 
 const NAV: { id: SettingsSection; icon: typeof Settings; label: string }[] = [
+  { id: 'account', icon: UserRound, label: 'settings.account.nav' },
   { id: 'token-plan', icon: CreditCard, label: 'settings.tokenPlan.nav' },
   { id: 'model-services', icon: Boxes, label: 'settings.modelServices.nav' },
   { id: 'course-models', icon: GraduationCap, label: 'settings.courseModels.nav' },
@@ -53,11 +66,9 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
   const { t } = useI18n();
 
   // Navigation
-  const [requestedSection, setActiveSection] = useState<SettingsSection>('token-plan');
-  // Skills are served by the agent runtime (`/api/agent/skills` 404s without
-  // it), so the section is offered only once the server says the runtime is
-  // available. Until then — and on a deployment without it — the item is
-  // hidden, and a request to open it lands on the first section instead.
+  const [requestedSection, setActiveSection] = useState<SettingsSection>('account');
+  // Web deployments keep the upstream runtime gate. The desktop can also list
+  // built-in and local public skills when the agent runtime is disabled.
   const runtimeSkillsAvailable = useAgentRuntimeAvailable();
   const desktopEnvironment = useSyncExternalStore(
     () => () => {},
@@ -65,6 +76,8 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
     () => null,
   );
   const skillsAvailable = runtimeSkillsAvailable || desktopEnvironment === true;
+  const [accountAvailable, setAccountAvailable] = useState(true);
+  const hideUnavailableAccount = useCallback(() => setAccountAvailable(false), []);
   const [sandboxSettingsAvailable, setSandboxSettingsAvailable] = useState(false);
   useEffect(() => {
     if (!open) return;
@@ -90,15 +103,17 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
     ? SERVICE_TABS.filter((tab) => sections.modelServices.includes(TAB_CAPABILITY[tab]))
     : SERVICE_TABS;
   const listed = (id: SettingsSection) =>
-    id === 'sandbox'
-      ? sandboxSettingsAvailable
-      : id === 'skills'
-        ? skillsAvailable
-        : id === 'token-plan'
-          ? !sections || sections.tokenPlan
-          : id === 'model-services'
-            ? serviceTabs.length > 0
-            : true;
+    id === 'account'
+      ? accountAvailable
+      : id === 'sandbox'
+        ? sandboxSettingsAvailable
+        : id === 'skills'
+          ? skillsAvailable
+          : id === 'token-plan'
+            ? !sections || sections.tokenPlan
+            : id === 'model-services'
+              ? serviceTabs.length > 0
+              : true;
   const nav = NAV.filter(({ id }) => listed(id));
   // A section that is not listed (asked for, or the default) lands on the first one.
   const activeSection = listed(requestedSection) ? requestedSection : nav[0].id;
@@ -110,7 +125,6 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
   useEffect(() => {
     if (open && initialSection) {
       if (SERVICE_TABS.includes(initialSection as ServiceTab)) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- Sync service tab from legacy section value
         setServiceTab(initialSection as ServiceTab);
         setActiveSection('model-services');
       } else {
@@ -118,6 +132,9 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
       }
     }
   }, [open, initialSection]);
+
+  // The Token Plan section puts its region switch in the header.
+  const [regionSlot, setRegionSlot] = useState<HTMLDivElement | null>(null);
 
   // Resizable sidebar width
   const [sidebarWidth, setSidebarWidth] = useState(192);
@@ -165,9 +182,49 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
     };
   }, [isResizing]);
 
+  const [desktopSyncing, setDesktopSyncing] = useState(false);
+  const handleSyncToDesktop = async () => {
+    if (desktopSyncing) return;
+    setDesktopSyncing(true);
+    try {
+      const response = await fetch('/api/desktop-sync', {
+        method: 'POST',
+        signal: AbortSignal.timeout(5000),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'create' }),
+      });
+      if (!response.ok) throw new Error('desktop sync failed');
+      const { id } = (await response.json()) as { id?: unknown };
+      if (typeof id !== 'string') throw new Error('invalid transfer receipt');
+
+      const deadline = Date.now() + 30_000;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        const status = await fetch(`/api/desktop-sync?id=${encodeURIComponent(id)}`, {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!status.ok) throw new Error('desktop transfer expired');
+        const receipt = (await status.json()) as { applied?: unknown; error?: unknown };
+        if (receipt.applied === true) {
+          toast.success(t('settings.syncToDesktopSuccess'));
+          return;
+        }
+        if (typeof receipt.error === 'string') throw new Error(receipt.error);
+      }
+      throw new Error('desktop did not confirm the transfer');
+    } catch {
+      toast.error(t('settings.syncToDesktopFailed'));
+    } finally {
+      setDesktopSyncing(false);
+    }
+  };
+
   // Get header content based on section
   const getHeaderContent = () => {
     switch (activeSection) {
+      case 'account':
+        return <h2 className="text-lg font-semibold">{t('settings.account.nav')}</h2>;
       case 'model-services':
         return (
           <div>
@@ -191,7 +248,15 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
           </>
         );
       case 'token-plan':
-        return <h2 className="text-lg font-semibold">{t('settings.tokenPlan.nav')}</h2>;
+        return (
+          <div className="flex min-w-0 items-baseline gap-3">
+            <h2 className="shrink-0 text-lg font-semibold">{t('settings.tokenPlan.nav')}</h2>
+            {/* Beside the region switch on a narrow dialog there is no room for it. */}
+            <p className="hidden min-w-0 truncate text-xs text-muted-foreground lg:block">
+              {t('settings.tokenPlan.subtitle')}
+            </p>
+          </div>
+        );
       default:
         return null;
     }
@@ -243,9 +308,29 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
           {/* Right - Configuration Panel */}
           <div className="flex-1 flex flex-col overflow-hidden min-w-0">
             {/* Header */}
-            <div className="flex items-center justify-between gap-3 border-b p-4 sm:p-5">
+            <div
+              className={cn(
+                'flex items-center justify-between gap-3 border-b p-4 sm:p-5',
+                activeSection === 'token-plan' && 'max-sm:flex-wrap',
+              )}
+            >
               <div className="flex items-center gap-3">{getHeaderContent()}</div>
-              <div className="flex items-center gap-2">
+              <div className="ml-auto flex shrink-0 items-center gap-2">
+                {activeSection === 'token-plan' && <div ref={setRegionSlot} />}
+                {desktopEnvironment === false && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 gap-1.5 px-2"
+                    onClick={() => void handleSyncToDesktop()}
+                    disabled={desktopSyncing}
+                    aria-busy={desktopSyncing}
+                    title={t('settings.syncToDesktop')}
+                  >
+                    <MonitorDown className="h-4 w-4" />
+                    <span className="hidden xl:inline">{t('settings.syncToDesktop')}</span>
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="icon"
@@ -260,10 +345,15 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
             {/* Content */}
             <div
               className={cn(
-                'p-3 sm:p-5',
+                // Token Plan packs two columns: a little less padding.
+                activeSection === 'token-plan' ? 'p-3 sm:p-4' : 'p-3 sm:p-5',
                 fillsHeight ? 'flex min-h-0 flex-1 flex-col pt-3' : 'flex-1 overflow-y-auto',
               )}
             >
+              {activeSection === 'account' && (
+                <AccountSettings onUnavailable={hideUnavailableAccount} />
+              )}
+
               {activeSection === 'general' && <GeneralSettings />}
               {activeSection === 'sandbox' && <SandboxSettings />}
 
@@ -271,7 +361,9 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
 
               {activeSection === 'token-plan' && (
                 <ServerSettingsGate>
-                  {(view, apply) => <TokenPlanSettings view={view} apply={apply} />}
+                  {(view, apply) => (
+                    <TokenPlanSettings view={view} apply={apply} regionSlot={regionSlot} />
+                  )}
                 </ServerSettingsGate>
               )}
 
@@ -281,9 +373,9 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
                     <CourseModelMap
                       view={view}
                       apply={apply}
-                      onManageProviders={() => {
-                        setServiceTab('providers');
-                        setActiveSection('model-services');
+                      onManageProviders={(section) => {
+                        if (section === 'model-services') setServiceTab('providers');
+                        setActiveSection(section);
                       }}
                     />
                   )}
@@ -305,8 +397,24 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
               )}
             </div>
 
-            {/* Footer: every change is saved as it is made; only close here. */}
+            {/* Footer: every change is saved as it is made; only close here. The
+                Token Plan section links this deployment's usage (in System). */}
             <div className="flex items-center justify-end gap-3 px-5 py-3 border-t bg-muted/30">
+              {activeSection === 'token-plan' && listed('general') && (
+                <p className="mr-auto flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                  <BarChart3 className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>{t('settings.tokenPlan.deploymentUsage')}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{t('settings.tokenPlan.deploymentUsageNote')}</span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('general')}
+                    className="rounded-sm font-medium text-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {t('settings.tokenPlan.viewStats')} →
+                  </button>
+                </p>
+              )}
               <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
                 {t('settings.close')}
               </Button>

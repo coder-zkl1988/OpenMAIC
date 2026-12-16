@@ -39,7 +39,7 @@ beforeEach(() => {
   }));
   vi.stubGlobal('fetch', () => new Promise(() => {}));
   useAgentRegistry.setState({ customAgentsLoaded: true });
-  useSettingsStore.setState({ agentMode: 'auto', presetAgentChoice: [] });
+  useSettingsStore.setState({ agentMode: 'auto', parkedPresetAgentIds: [] });
   toastError.mockClear();
   toastSuccess.mockClear();
   root = createRoot(document.body.appendChild(document.createElement('div')));
@@ -68,7 +68,13 @@ it.each([false, true])(
       : makeView();
     modelSettingsClient.adopt(view);
     await act(async () =>
-      root.render(createElement(ThemeProvider, null, createElement(ClassicHomePage))),
+      root.render(
+        createElement(
+          ThemeProvider,
+          null,
+          createElement(ClassicHomePage, { maxDocumentBytes: 50 * 1024 * 1024 }),
+        ),
+      ),
     );
     const input = document.querySelector<HTMLTextAreaElement>('[data-testid="home-requirement"]')!;
     expect(input).not.toBeNull();

@@ -5,7 +5,7 @@
  * its leases and event log, the owner-bound document store, the asset pool
  * and the run API routes.
  */
-import { AudioProviderError } from '@/lib/audio/provider-error';
+import { AudioProviderError, TTSVoiceUnavailableError } from '@/lib/audio/provider-error';
 import { QwenVoiceCloneError } from '@/lib/audio/qwen-voice-clone';
 import { createOpenAI } from '@ai-sdk/openai';
 import { NextRequest } from 'next/server';
@@ -33,6 +33,7 @@ vi.mock('@/lib/server/generation/run/document', async (importOriginal) => {
   };
 });
 
+import { BUILT_IN_AGENTS } from '@/lib/orchestration/registry/built-in';
 import { validateAppScene, validateAppStage } from '@/lib/document-store/validators';
 import { createOwnerBoundDocumentStore } from '@/lib/persistence/owner-bound-document-store';
 import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
@@ -456,7 +457,7 @@ describe.skipIf(!contractUrl)('generation runs on PostgreSQL', () => {
     // Agents: generated from the course title and outlines, the slot's voices advertised.
     expect(calls.agentProfiles).toHaveLength(1);
     expect(calls.agentProfiles[0]).toMatchObject({
-      stageInfo: { name: 'Plants', description: '' },
+      stageInfo: { name: 'Plants', description: 'Teach photosynthesis' },
       sceneOutlines: OUTLINES.map((o) => ({ title: o.title, description: o.description })),
       languageDirective: 'Use English.',
     });
@@ -1530,7 +1531,10 @@ describe.skipIf(!contractUrl)('generation runs on PostgreSQL', () => {
     // built-in teacher, as in the browser), voiced from its persona.
     expect(voxcpm.calls.narrateClip[0]).toMatchObject({
       voice: 'voxcpm:auto',
-      providerOptions: { voiceMode: 'auto', voicePrompt: expect.stringContaining('lead teacher') },
+      providerOptions: {
+        voiceMode: 'auto',
+        voicePrompt: expect.stringContaining(BUILT_IN_AGENTS['default-1']!.persona.slice(0, 80)),
+      },
     });
 
     const voices: string[] = [];
@@ -1568,6 +1572,38 @@ describe.skipIf(!contractUrl)('generation runs on PostgreSQL', () => {
     expect(await drive(bound.id, qwen.services)).toBe('completed');
     // The clone failed once; that clip and every later one used the slot voice.
     expect(voices).toEqual([clone, 'Cherry', 'Cherry', 'Cherry']);
+  });
+
+  it('narrates the failed line and following lines with a preset when the selected account voice is gone', async () => {
+    const providerId = 'minimax-tts' as const;
+    const preference = { providerId, voiceId: 'studio-narrator' };
+    const base = fakeServices();
+    const voices: string[] = [];
+    const { services } = fakeServices({
+      research: async () => null,
+      agentProfiles: async () => [
+        { ...GENERATED_AGENTS[0]!, voiceConfig: preference },
+        GENERATED_AGENTS[1]!,
+      ],
+      narrationTarget: async () => ({
+        providerId,
+        connection: {
+          providerId,
+          managed: false,
+          userEndpoint: true,
+          origin: 'configuration',
+          apiKey: 'test-key',
+        },
+      }),
+      narrateClip: async (owner, input, ctx) => {
+        voices.push(input.voice);
+        if (input.voice === preference.voiceId) throw new TTSVoiceUnavailableError();
+        return base.services.narrateClip(owner, input, ctx);
+      },
+    });
+    const run = await start(runInput({ voice: preference, outlineReview: 'auto' }));
+    expect(await drive(run.id, services)).toBe('completed');
+    expect(voices).toEqual([preference.voiceId, 'female-yujie', 'female-yujie', 'female-yujie']);
   });
 
   it.each([

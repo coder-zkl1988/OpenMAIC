@@ -19,6 +19,8 @@ import { DesktopSettingsBridge } from '@/components/desktop-settings-bridge';
 import { WorkbenchShellExtensionsProvider } from '@/lib/workbench/shell-extensions';
 import { loadLocaleResource } from '@/lib/i18n/load-resource';
 import { LOCALE_COOKIE, resolveRequestLocale } from '@/lib/i18n/resolve-locale';
+import { isExporterSdkEnabled } from '@/lib/config/feature-flags';
+import { ExporterSdkProvider } from '@/lib/export/exporter-sdk-provider';
 
 // The UI font is loaded from @fontsource's stylesheet rather than next/font,
 // because only the stylesheet carries the per-subset `unicode-range`
@@ -45,9 +47,12 @@ import './slide-fonts';
  * painted light and flip to dark afterwards. Keep in step with
  * `lib/hooks/use-theme.tsx`.
  */
-const DESKTOP_INIT_SCRIPT = `if(window.openmaicDesktop?.isDesktop)document.documentElement.dataset.openmaicDesktop=window.openmaicDesktop.platform`;
-
 const THEME_INIT_SCRIPT = `try{var t=localStorage.getItem('theme');if(t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}`;
+
+// Electron's isolated preload exposes this flag before any page scripts run.
+// Mark the document before paint so full-height routes reserve the in-page
+// titlebar from their first layout pass.
+const DESKTOP_INIT_SCRIPT = `if(window.openmaicDesktop?.isDesktop)document.documentElement.dataset.openmaicDesktop=window.openmaicDesktop.platform`;
 
 // Keep the browser's default cutout avoidance: full-screen routes such as
 // classroom do not yet pad their controls for edge-to-edge rendering.
@@ -101,7 +106,9 @@ export default async function RootLayout({
                   account summary provides them here (see
                   `lib/workbench/shell-extensions.tsx`). */}
               <WorkbenchShellExtensionsProvider>
-                <AccessCodeGuard>{children}</AccessCodeGuard>
+                <ExporterSdkProvider enabled={isExporterSdkEnabled()}>
+                  <AccessCodeGuard>{children}</AccessCodeGuard>
+                </ExporterSdkProvider>
               </WorkbenchShellExtensionsProvider>
               <Toaster position="top-center" />
               {/* After the Toaster: this one raises a toast on mount when

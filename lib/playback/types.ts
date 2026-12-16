@@ -21,11 +21,21 @@ export type EngineMode = 'idle' | 'playing' | 'paused' | 'live';
 export type TopicState = 'active' | 'pending' | 'closed';
 
 /** Trigger event (for proactive discussion card) */
+export type DiscussionOutcome = 'joined' | 'skipped' | 'auto_skipped' | 'not_shown';
+
 export interface TriggerEvent {
   id: string;
   question: string;
   prompt?: string;
   agentId?: string;
+}
+
+/** A hand waiting for an action boundary or already called by the teacher. */
+export type HandState = 'raised' | 'called';
+
+export interface HandCall {
+  /** The previous action finished before the learner was called. */
+  atBoundary: boolean;
 }
 
 /** Playback engine callbacks */
@@ -41,6 +51,7 @@ export interface PlaybackEngineCallbacks {
   onEffectFire?: (effect: Effect) => void;
 
   // Proactive discussion
+  onDiscussionOutcome?: (trigger: TriggerEvent, outcome: DiscussionOutcome) => void;
   onProactiveShow?: (trigger: TriggerEvent) => void;
   onProactiveHide?: () => void;
 
@@ -48,6 +59,7 @@ export interface PlaybackEngineCallbacks {
   onDiscussionConfirmed?: (topic: string, prompt?: string, agentId?: string) => void;
   onDiscussionEnd?: () => void;
   onUserInterrupt?: (text: string) => void;
+  onHandCalled?: (call: HandCall) => void;
 
   // Topic / Transcript
   onTopicStart?: (type: 'lecture' | 'discussion', title: string) => void;

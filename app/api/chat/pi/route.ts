@@ -1,9 +1,11 @@
+import { boundClassroomContext } from '@/lib/chat/pi/bound-classroom-context';
 /**
  * Pi Director Chat API Endpoint
  *
  * POST /api/chat/pi - runs the in-class multi-agent chain as a single
  * server-side Pi agent loop.
  */
+import { retiredProviderFieldsResponse } from '@/lib/server/retired-provider-fields';
 import { attachInteractiveState } from '@/lib/chat/pi/interactive-state-evidence';
 import { ModelAuthorizationError } from '@/lib/server/model-config/model-authorization';
 import { PiGeminiNativeRequiredError } from '@/lib/server/model-config/pi-gemini-route';
@@ -17,18 +19,25 @@ import {
   isPiNativeChildSpotlightEnabled,
 } from '@/lib/config/feature-flags';
 import { createLogger } from '@/lib/logger';
-import { resolveAgentConfigs } from '@/lib/chat/pi/config';
+import {
+  getPiEnableWhiteboardTools,
+  getPiMaxActionsPerAgent,
+  getPiMaxAgentTurns,
+  resolveAgentConfigs,
+} from '@/lib/chat/pi/config';
 import { createWhiteboardPreview } from '@/lib/chat/pi/whiteboard-preview';
 import { getRenderServiceCapability } from '@/lib/server/render-service';
 import { runPiDirectorLoop } from '@/lib/chat/pi/director-loop';
 import type { SendEvent } from '@/lib/chat/pi/types';
 import { requestWorkspaceId } from '@/lib/server/model-config/runtime';
 import { resolveModel } from '@/lib/server/resolve-model';
-import { parseUserStageRoutes } from '@/lib/server/model-routes';
-import { apiError } from '@/lib/server/api-response';
+import { providerActionResponse, apiError } from '@/lib/server/api-response';
+import { providerActionRequired } from '@/lib/server/llm-error-response';
 import type { ThinkingConfig } from '@/lib/types/provider';
-import type { StatelessChatRequest } from '@/lib/types/chat';
+import type { ClassroomContext, StatelessChatRequest } from '@/lib/types/chat';
 import { resolveClassroomWebSearchConfig } from '@/lib/server/web-search-config';
+import { resolveWebFetchCapability } from '@/lib/server/web-fetch-config';
+import type { ClassroomFetchUrlOptions } from '@/lib/server/agent-runtime/fetch-url';
 import { resolveRequestOwner } from '@/lib/server/identity/resolve';
 import {
   attachOwnerCookies,
@@ -46,6 +55,94 @@ import {
 } from '@/lib/chat/pi/element-reference';
 
 const log = createLogger('Pi Chat API');
+
+function sanitizeClassroomContext(value: unknown): ClassroomContext | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const candidate = value as Record<string, unknown>;
+  if (!Array.isArray(candidate.roster)) return undefined;
+  const roster = candidate.roster
+    .filter((member): member is Record<string, unknown> => {
+      return Boolean(member && typeof member === 'object' && !Array.isArray(member));
+    })
+    .slice(0, 16)
+    .flatMap((member) => {
+      if (
+        typeof member.id !== 'string' ||
+        typeof member.name !== 'string' ||
+        typeof member.role !== 'string'
+      ) {
+        return [];
+      }
+      return [
+        {
+          id: member.id.slice(0, 120),
+          name: member.name.slice(0, 120),
+          role: member.role.slice(0, 40),
+          ...(typeof member.persona === 'string' ? { persona: member.persona.slice(0, 240) } : {}),
+        },
+      ];
+    });
+  const lectureValue = candidate.lecture;
+  const lecture =
+    lectureValue && typeof lectureValue === 'object' && !Array.isArray(lectureValue)
+      ? {
+          sceneId:
+            typeof (lectureValue as Record<string, unknown>).sceneId === 'string'
+              ? ((lectureValue as Record<string, unknown>).sceneId as string).slice(0, 120)
+              : null,
+          actionIndex:
+            typeof (lectureValue as Record<string, unknown>).actionIndex === 'number'
+              ? Math.max(
+                  0,
+                  Math.floor((lectureValue as Record<string, unknown>).actionIndex as number),
+                )
+              : null,
+          totalActions:
+            typeof (lectureValue as Record<string, unknown>).totalActions === 'number'
+              ? Math.max(
+                  0,
+                  Math.floor((lectureValue as Record<string, unknown>).totalActions as number),
+                )
+              : undefined,
+          ...(typeof (lectureValue as Record<string, unknown>).currentEvent === 'string'
+            ? {
+                currentEvent: (
+                  (lectureValue as Record<string, unknown>).currentEvent as string
+                ).slice(0, 240),
+              }
+            : {}),
+        }
+      : undefined;
+  const memory = Array.isArray(candidate.memory)
+    ? candidate.memory
+        .filter((event): event is Record<string, unknown> => {
+          return Boolean(event && typeof event === 'object' && !Array.isArray(event));
+        })
+        .slice(-12)
+        .flatMap((event) => {
+          if (
+            (event.kind !== 'learner' && event.kind !== 'agent' && event.kind !== 'event') ||
+            typeof event.text !== 'string'
+          ) {
+            return [];
+          }
+          return [
+            {
+              kind: event.kind as 'learner' | 'agent' | 'event',
+              ...(typeof event.speaker === 'string'
+                ? { speaker: event.speaker.slice(0, 120) }
+                : {}),
+              text: event.text.slice(-240),
+            },
+          ];
+        })
+    : undefined;
+  return {
+    roster,
+    ...(lecture ? { lecture } : {}),
+    ...(memory && memory.length > 0 ? { memory } : {}),
+  };
+}
 
 export async function POST(req: NextRequest) {
   // Like every owner-resolving route, a request whose credential an owner
@@ -71,7 +168,17 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
 
   try {
     const body: StatelessChatRequest = await req.json();
-    chatModel = body.model;
+    const retired = retiredProviderFieldsResponse(body, [
+      'model',
+      'apiKey',
+      'baseUrl',
+      'providerType',
+      'webSearchProviderId',
+      'webSearchApiKey',
+      'webSearchBaseUrl',
+      'webSearchModelId',
+    ]);
+    if (retired) return retired;
     chatMessageCount = body.messages?.length;
 
     if (!body.messages || !Array.isArray(body.messages)) {
@@ -158,26 +265,47 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
       modelInfo,
       thinkingConfig: resolvedThinkingConfig,
     } = await resolveModel({
-      modelString: body.model,
       stage: 'chat-adapter',
       requireToolCalling: true,
       workspaceId: await requestWorkspaceId(req),
-      // Honor the classroom-interaction per-stage override the client sends in
-      // `x-model-routes`. A routed stage brings its own key and base URL; otherwise the body credentials are used (never x-* headers).
-      userRoutes: parseUserStageRoutes(req.headers.get('x-model-routes')),
-      apiKey: body.apiKey,
-      baseUrl: body.baseUrl,
-      providerType: body.providerType,
-      // Let resolveModel arbitrate thinking too: a routed chat-adapter's thinking
-      // wins, an unrouted one honors this client thinking (see resolve-model.ts).
-      thinkingConfig: body.thinkingConfig ?? body.thinking,
     });
 
+    chatModel = providerId;
     if (isProviderKeyRequired(providerId) && !resolvedApiKey) {
       return apiError('MISSING_API_KEY', 401, 'API Key is required');
     }
 
+    // Mentions are a routing hint, never an authority boundary. Keep only
+    // roster members resolved for this request so a forged id cannot make the
+    // director address an agent outside the classroom.
+    const requestedAddressedAgentIds = body.config.addressedAgentIds;
+    if (
+      requestedAddressedAgentIds !== undefined &&
+      (!Array.isArray(requestedAddressedAgentIds) ||
+        requestedAddressedAgentIds.length > 8 ||
+        requestedAddressedAgentIds.some(
+          (id) => typeof id !== 'string' || id.trim().length === 0 || id !== id.trim(),
+        ) ||
+        new Set(requestedAddressedAgentIds).size !== requestedAddressedAgentIds.length)
+    ) {
+      return apiError(
+        'INVALID_REQUEST',
+        400,
+        'config.addressedAgentIds must be an array of at most 8 unique, non-empty strings',
+      );
+    }
+    boundClassroomContext(body);
     const agentConfigs = resolveAgentConfigs(body);
+    if (
+      body.config.asideToLecture &&
+      (agentConfigs.length !== 1 || agentConfigs[0]?.role === 'teacher')
+    ) {
+      return apiError(
+        'INVALID_REQUEST',
+        400,
+        'A lecture aside requires a single classmate or teaching assistant.',
+      );
+    }
     const resolvedAgentIds = new Set(agentConfigs.map((agent) => agent.id));
     const unresolvedAgentIds = agentIds.filter((id) => !resolvedAgentIds.has(id));
     if (unresolvedAgentIds.length > 0) {
@@ -195,6 +323,19 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
       );
     }
 
+    const addressedAgentIds = (requestedAddressedAgentIds ?? []).filter((id) =>
+      resolvedAgentIds.has(id),
+    );
+    const classroomContext = sanitizeClassroomContext(body.config.classroomContext);
+    const requestForDirector: StatelessChatRequest = {
+      ...body,
+      config: {
+        ...body.config,
+        addressedAgentIds,
+        classroomContext,
+      },
+    };
+
     const signal = req.signal;
 
     const { readable, writable } = new TransformStream();
@@ -210,9 +351,10 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
     };
 
     const supportsToolImages = modelInfo?.capabilities?.vision === true;
-    const enableWhiteboardTools = body.config.piEnableWhiteboardTools === true;
+    const enableWhiteboardTools = getPiEnableWhiteboardTools(body);
     const childRuntimeMode = isPiNativeChildRuntimeEnabled() ? 'native' : 'legacy';
-    const enableNativeChildSpotlight = isPiNativeChildSpotlightEnabled();
+    const enableNativeChildSpotlight =
+      !body.config.asideToLecture && isPiNativeChildSpotlightEnabled();
     const requestStartStageId = body.storeState.stage?.id;
     const validRequestStartStageId =
       typeof requestStartStageId === 'string' &&
@@ -249,22 +391,22 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
       }
     }
     let nativeWebSearchConfig: Awaited<ReturnType<typeof resolveClassroomWebSearchConfig>>;
-    try {
-      nativeWebSearchConfig =
-        childRuntimeMode === 'native'
-          ? await resolveClassroomWebSearchConfig(await requestWorkspaceId(req), {
-              webSearchProviderId: body.webSearchProviderId,
-              webSearchApiKey: body.webSearchApiKey,
-              webSearchBaseUrl: body.webSearchBaseUrl,
-              webSearchModelId: body.webSearchModelId,
-              baiduSubSources: body.baiduSubSources,
-            })
-          : undefined;
-    } catch (error) {
-      if (error instanceof ModelAuthorizationError)
-        return apiError(error.code, error.httpStatus, error.message);
-      const message = error instanceof Error ? error.message : 'Invalid Web Search configuration';
-      return apiError('INVALID_REQUEST', 400, message);
+    let nativeWebFetch: ClassroomFetchUrlOptions | undefined;
+    if (childRuntimeMode === 'native' && !body.config.asideToLecture) {
+      try {
+        const workspaceId = await requestWorkspaceId(req);
+        nativeWebSearchConfig = await resolveClassroomWebSearchConfig(workspaceId);
+        const connection = await resolveWebFetchCapability(workspaceId).catch((error: unknown) => {
+          log.warn('Classroom fetch_url unavailable: webFetch slot did not resolve', error);
+          return null;
+        });
+        if (connection) nativeWebFetch = { mode: 'classroom', connection, workspaceId };
+      } catch (error) {
+        if (error instanceof ModelAuthorizationError)
+          return apiError(error.code, error.httpStatus, error.message);
+        const message = error instanceof Error ? error.message : 'Invalid Web Search configuration';
+        return apiError('INVALID_REQUEST', 400, message);
+      }
     }
 
     log.info(
@@ -301,7 +443,7 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
             : undefined;
 
         await runPiDirectorLoop({
-          body,
+          body: requestForDirector,
           elementReference,
           interactiveStateNote,
           agentConfigs,
@@ -314,10 +456,13 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
           contextWindow: modelInfo?.contextWindow,
           abortSignal: signal,
           signal,
+          maxAgentTurns: getPiMaxAgentTurns(body),
+          maxActionsPerAgent: getPiMaxActionsPerAgent(body),
           enableWhiteboardTools,
           childRuntimeMode,
           enableNativeChildSpotlight,
           nativeWebSearchConfig,
+          nativeWebFetch,
           nativeWhiteboardService,
           nativeWhiteboardStageId: nativeWhiteboardService ? validRequestStartStageId : undefined,
           nativeWhiteboardLearnerKey,
@@ -350,9 +495,17 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
 
         log.error('Pi chat stream error:', error);
         try {
+          const failure = providerActionRequired(error);
           await send({
             type: 'error',
-            data: { message: error instanceof Error ? error.message : String(error) },
+            data: failure
+              ? {
+                  errorCode: 'PROVIDER_ACTION_REQUIRED',
+                  reason: failure.reason,
+                  messageKey: failure.messageKey,
+                  message: failure.message,
+                }
+              : { message: error instanceof Error ? error.message : String(error) },
           });
           await writer.close();
         } catch {
@@ -370,6 +523,8 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
       },
     });
   } catch (error) {
+    const provider = providerActionResponse(error);
+    if (provider) return provider;
     if (error instanceof PiGeminiNativeRequiredError) {
       return apiError(
         'MODEL_CONFIG_INVALID',

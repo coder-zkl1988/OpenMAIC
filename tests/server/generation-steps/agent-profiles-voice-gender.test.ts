@@ -92,7 +92,8 @@ function token(voiceId: string): string {
 
 function profile(extra: Record<string, unknown> & { name: string; role: string }) {
   return {
-    persona: 'Takes part in the class.',
+    persona:
+      'They compare unfamiliar ideas with everyday experiences. They give concrete examples and ask for clarification.',
     avatar: '/a.png',
     color: '#111111',
     priority: extra.role === 'teacher' ? 10 : 5,

@@ -4,27 +4,27 @@ const {
   settingsState,
   setSelectedAgentIds,
   setAgentSelectionIsUserSet,
-  setPresetAgentChoice,
+  setParkedPresetAgentIds,
   setAgentMode,
   applyGeneratedAgentsToRegistry,
 } = vi.hoisted(() => {
   const setSelectedAgentIds = vi.fn();
   const setAgentSelectionIsUserSet = vi.fn();
-  const setPresetAgentChoice = vi.fn();
+  const setParkedPresetAgentIds = vi.fn();
   const setAgentMode = vi.fn();
   return {
     setSelectedAgentIds,
     setAgentSelectionIsUserSet,
-    setPresetAgentChoice,
+    setParkedPresetAgentIds,
     setAgentMode,
     settingsState: {
       agentMode: 'auto' as 'preset' | 'auto',
       selectedAgentIds: [] as string[],
       agentSelectionIsUserSet: false,
-      presetAgentChoice: [] as string[],
+      parkedPresetAgentIds: [] as string[],
       setSelectedAgentIds,
       setAgentSelectionIsUserSet,
-      setPresetAgentChoice,
+      setParkedPresetAgentIds,
       setAgentMode,
     },
     applyGeneratedAgentsToRegistry: vi.fn(
@@ -92,12 +92,12 @@ beforeEach(() => {
   applyGeneratedAgentsToRegistry.mockClear();
   setSelectedAgentIds.mockClear();
   setAgentSelectionIsUserSet.mockClear();
-  setPresetAgentChoice.mockClear();
+  setParkedPresetAgentIds.mockClear();
   setAgentMode.mockClear();
   settingsState.agentMode = 'auto';
   settingsState.selectedAgentIds = [];
   settingsState.agentSelectionIsUserSet = false;
-  settingsState.presetAgentChoice = [];
+  settingsState.parkedPresetAgentIds = [];
   useStageStore.setState({
     stage: makeStage(),
     scenes: [],
@@ -215,7 +215,7 @@ describe('setStageAgents selection provenance', () => {
 
     useStageStore.getState().setStageAgents([makeAgentConfig('a1')]);
 
-    expect(setPresetAgentChoice).toHaveBeenCalledExactlyOnceWith(['default-1', 'default-2']);
+    expect(setParkedPresetAgentIds).toHaveBeenCalledExactlyOnceWith(['default-1', 'default-2']);
     expect(setAgentMode).toHaveBeenCalledExactlyOnceWith('auto');
     expect(setSelectedAgentIds).toHaveBeenCalledExactlyOnceWith(['a1']);
     expect(setAgentSelectionIsUserSet).toHaveBeenCalledExactlyOnceWith(false);
@@ -229,21 +229,21 @@ describe('setStageAgents selection provenance', () => {
     useStageStore.getState().setStageAgents([]);
 
     expect(setSelectedAgentIds).not.toHaveBeenCalled();
-    expect(setPresetAgentChoice).not.toHaveBeenCalled();
+    expect(setParkedPresetAgentIds).not.toHaveBeenCalled();
   });
 
   it('restores the kept preset choice when the roster it stepped aside for empties', () => {
     settingsState.agentMode = 'auto';
     settingsState.selectedAgentIds = ['gen-1'];
     settingsState.agentSelectionIsUserSet = false;
-    settingsState.presetAgentChoice = ['default-1'];
+    settingsState.parkedPresetAgentIds = ['default-1'];
 
     useStageStore.getState().setStageAgents([]);
 
     expect(setAgentMode).toHaveBeenCalledWith('preset');
     expect(setSelectedAgentIds).toHaveBeenCalledWith(['default-1']);
     expect(setAgentSelectionIsUserSet).toHaveBeenCalledWith(true);
-    expect(setPresetAgentChoice).toHaveBeenCalledWith([]);
+    expect(setParkedPresetAgentIds).toHaveBeenCalledWith([]);
   });
 
   it('falls back to the full roster and clears the user-set flag when the intersection is empty', () => {

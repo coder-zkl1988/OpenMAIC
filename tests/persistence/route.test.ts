@@ -58,6 +58,12 @@ describe('embedded persistence route', () => {
       ...(await importOriginal<object>()),
       ensureOwnerAgentSchema: vi.fn().mockResolvedValue(undefined),
     }));
+    vi.doMock('@/lib/persistence/account-auth', () => ({
+      ensureAccountAuthSchema: vi.fn().mockResolvedValue(undefined),
+    }));
+    vi.doMock('@/lib/persistence/billing-store', () => ({
+      ensureBillingStoreSchema: vi.fn().mockResolvedValue(undefined),
+    }));
   });
 
   it('returns a clear 404 when DATABASE_URL is unset', async () => {
@@ -922,6 +928,7 @@ describe('embedded persistence route', () => {
       'chat',
       'quizAttempt',
       'whiteboard',
+      'pblWhiteboard',
     ]);
   });
 

@@ -12,6 +12,9 @@ import {
   ClassroomMaterialsRejectedError,
   resolveClassroomMaterials,
 } from '@/lib/server/classroom-materials';
+import { generationBillingConfig } from '@/lib/server/billing/config';
+import { GenerationBillingRefusedError } from '@/lib/server/billing/errors';
+import { reserveGenerationRunStartCredits } from '@/lib/server/billing/service';
 import { getGenerationRunHooks } from '@/lib/server/generation-run-hooks/registry';
 import {
   authorizeGenerationStart,
@@ -62,6 +65,12 @@ export function startRefusal(error: unknown): StartRefusal | null {
   if (error instanceof ActiveRunLimitError || error instanceof WaitingRunLimitError) {
     return { code: 'ACTIVE_RUN_LIMIT', status: 429, message: error.message };
   }
+  // Billing's own refusals, with their own codes (a host may bill or not).
+  if (error instanceof GenerationBillingRefusedError) {
+    return error.reason === 'insufficient-credits'
+      ? { code: 'INSUFFICIENT_CREDITS', status: 402, message: error.message }
+      : { code: 'BILLING_ACCOUNT_REQUIRED', status: 403, message: error.message };
+  }
   // The host's own refusal, with its own code.
   if (error instanceof GenerationStartRefusedError) {
     return {
@@ -86,7 +95,10 @@ export interface StartRequest {
  * The materials and preset agents are checked up front so a run never fails
  * late for these reasons (the material-analysis step checks the materials
  * again). With `start`, the host's `authorizeStart` admits the run last,
- * after the owner's limits, on the transaction that creates it. Throws what
+ * after the owner's limits, on the transaction that creates it. With billing
+ * enabled (`generationBillingConfig`), the run's fixed credits are reserved
+ * in that same transaction, against the owner's canonical account; a start
+ * that cannot be paid for is refused and creates no run. Throws what
  * {@link startRefusal} maps, or a fault.
  */
 export async function startGenerationRun(
@@ -106,6 +118,13 @@ export async function startGenerationRun(
   const run = await createGenerationRun(ownerId, input, {
     maxActiveRunsPerOwner: config.maxActiveRunsPerOwner,
     maxWaitingRunsPerOwner: config.maxWaitingRunsPerOwner,
+    // Asked only when billing is on: a start is unchanged without.
+    ...(generationBillingConfig().enabled
+      ? {
+          reserveCredits: (tx, runId, canonicalOwnerId) =>
+            reserveGenerationRunStartCredits(tx, runId, canonicalOwnerId),
+        }
+      : {}),
     // Asked only when a host registered it: a start is unchanged without.
     ...(start && getGenerationRunHooks().authorizeStart
       ? {

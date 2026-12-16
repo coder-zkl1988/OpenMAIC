@@ -33,7 +33,7 @@ function keepPresetChoice() {
     agentMode: 'auto',
     selectedAgentIds: ['gen-a', 'gen-b'],
     agentSelectionIsUserSet: false,
-    presetAgentChoice: ['default-1'],
+    parkedPresetAgentIds: ['default-1'],
   });
 }
 
@@ -41,7 +41,7 @@ const restored = {
   agentMode: 'preset',
   selectedAgentIds: ['default-1'],
   agentSelectionIsUserSet: true,
-  presetAgentChoice: [],
+  parkedPresetAgentIds: [],
 };
 
 function HookOnly() {
@@ -80,7 +80,7 @@ describe('a preset choice kept aside for a course with a roster', () => {
   }
 
   it('is the selection again as soon as the mobile home page renders', async () => {
-    await render(createElement(HomePage));
+    await render(createElement(HomePage, { maxDocumentBytes: 50 * 1024 * 1024 }));
 
     expect(useSettingsStore.getState()).toMatchObject(restored);
     await expect(selectedRunAgents()).resolves.toEqual({
@@ -99,7 +99,7 @@ describe('a preset choice kept aside for a course with a roster', () => {
   });
 
   it('is also picked up when it arrives after the home page rendered', async () => {
-    useSettingsStore.setState({ presetAgentChoice: [] });
+    useSettingsStore.setState({ parkedPresetAgentIds: [] });
     await render(createElement(HookOnly));
     expect(useSettingsStore.getState().agentMode).toBe('auto');
 

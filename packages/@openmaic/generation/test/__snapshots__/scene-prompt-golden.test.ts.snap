@@ -102,9 +102,13 @@ window.addEventListener('message', function(event) {
 });
 
 // Add this CSS for animations
-const style = document.createElement('style');
-style.textContent = '@keyframes pulse-highlight { 0%, 100% { outline-color: rgba(139, 92, 246, 0.8); } 50% { outline-color: rgba(139, 92, 246, 0.4); } } @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }';
-document.head.appendChild(style);
+(() => {
+  if (document.getElementById('maic-widget-action-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'maic-widget-action-styles';
+  style.textContent = '@keyframes pulse-highlight { 0%, 100% { outline-color: rgba(139, 92, 246, 0.8); } 50% { outline-color: rgba(139, 92, 246, 0.4); } } @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }';
+  document.head.appendChild(style);
+})();
 \`\`\`
 
 ## Element Naming Convention
@@ -113,6 +117,16 @@ To make highlight/annotation work, use consistent IDs for controls:
 - Sliders: \`id="{variable_name}-slider"\` (e.g., \`id="angle-slider"\`, \`id="velocity-slider"\`)
 - Buttons: \`id="{action}-btn"\` (e.g., \`id="start-btn"\`, \`id="reset-btn"\`)
 - Displays: \`id="{variable_name}-display"\` (e.g., \`id="acceleration-display"\`)
+
+## Display Viewport (CRITICAL)
+
+The classroom shows this page in a frame that fills the space next to the chat panel. Its CSS viewport is **at least 1280×720 px and usually taller or wider** (for example 1280×1150 on a laptop, 1600×720 on a wide monitor), and it can change while the page is open (the learner resizes the window, goes fullscreen or collapses a panel). Lay the page out to use all of it:
+
+- Fill the whole viewport: \`html, body { height: 100%; margin: 0; }\` and a root layout of \`height: 100vh\` (or \`min-height: 100vh\` when the page scrolls), built with flex or grid. The main interactive area (canvas, SVG, diagram, editor, game board, 3D view) takes the remaining space (\`flex: 1; min-height: 0\`) instead of a fixed size.
+- Never build the page as a fixed-size stage (1280×720 or any other size) centered in the viewport, and never give the root a fixed pixel height: the extra room would be left as empty bands around it.
+- Size canvases, SVG view boxes and 3D renderers from their container (\`ResizeObserver\` or the \`resize\` event), not once at load, and redraw on resize without resetting the learner's state.
+- Give extra height to the interactive area, not to larger margins or gaps. Keep text at a steady, readable size; do not scale fonts with the viewport.
+- A side panel with more content than fits may scroll inside itself, but the main interactive area stays fully visible without scrolling the page.
 
 ## CRITICAL Design Requirements
 
@@ -546,7 +560,11 @@ Show and hide such an element only through the attribute: \`element.removeAttrib
 
 For a 2D canvas, set \`canvas.width\` and \`canvas.height\` to the container's \`clientWidth\` and \`clientHeight\` times \`devicePixelRatio\`, only when they changed, then call \`ctx.setTransform(dpr, 0, 0, dpr, 0, 0)\`. Do all drawing and layout math in the container's CSS size, never in \`canvas.width\` or \`canvas.height\`, which are device pixels and would place objects and margins off by the pixel ratio.
 
-**One render path from state to screen.** Keep one render function (\`render()\`, or the one the template names, such as \`renderStep()\`) that writes every readout, label, button text and enabled state, and redraws, from the current state. Initialization, every update, presets, \`SET_WIDGET_STATE\` and reset all call it. Reset stops the timers and animation loops that advance the activity, rebuilds the state from the same initial values used at startup, then calls the render function. A loop that only redraws, such as a 3D scene's render loop, keeps running. Resetting the state without rendering leaves readouts showing the previous run.",
+**One render path from state to screen.** Keep one render function (\`render()\`, or the one the template names, such as \`renderStep()\`) that writes every readout, label, button text and enabled state, and redraws, from the current state. Initialization, every update, presets, \`SET_WIDGET_STATE\` and reset all call it. Reset stops the timers and animation loops that advance the activity, rebuilds the state from the same initial values used at startup, then calls the render function. A loop that only redraws, such as a 3D scene's render loop, keeps running. Resetting the state without rendering leaves readouts showing the previous run.
+
+**Make the initial view and teaching actions work offline.** Use embedded data or fixed, versioned assets referenced by HTML, CSS, or static imports. Keep these paths independent of live requests, workers, and nested frames.
+
+**Report readiness after drawing.** When available, pass the promise for asynchronous initialization or a teaching action to \`window.__openmaicWaitForStaticRuntime\`. Resolve it after the visible update, including any required canvas or WebGL draw. Keep ongoing loops and waits for learner input outside the promise.",
     "user": "Create a simulation widget for: Energy transfer
 
 ## Concept Overview

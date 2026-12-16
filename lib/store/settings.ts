@@ -20,6 +20,8 @@ import type { ASRProviderId } from '@/lib/audio/types';
 import type { AgentVoiceOverride } from '@/lib/audio/voice-resolver';
 import { isCustomASRProvider } from '@/lib/audio/types';
 import { ASR_PROVIDERS, CUSTOM_ASR_DEFAULT_LANGUAGES } from '@/lib/audio/constants';
+import { ownedVoiceScope, voiceAccountScope } from '@/lib/audio/voice-account';
+import { modelSettingsClient } from '@/lib/model-settings/client';
 import { createKVPersistStorage, purgeLegacyPersistKey } from '@/lib/store/kv-persist';
 import {
   normalizeLegacyModelSettings,
@@ -30,7 +32,7 @@ import {
 import { keepUnimported } from '@/lib/legacy-browser-import/model-settings-unimported';
 
 /** Persisted-blob version for zustand's `persist` `migrate` ladder. */
-const SETTINGS_PERSIST_VERSION = 7;
+const SETTINGS_PERSIST_VERSION = 8;
 
 /**
  * Bound after the store exists; see `onWriteRefused` for why it is not inlined.
@@ -97,6 +99,8 @@ export interface SettingsState {
    */
   ttsVoice: string;
   ttsVoiceProviderId: string;
+  /** The service a private voice was selected from. Older and portable picks omit it. */
+  ttsVoiceAccount?: string;
   ttsSpeed: number;
   /** Speech input language; empty uses auto-detection when supported, otherwise the UI locale. */
   asrLanguage: string;
@@ -114,6 +118,7 @@ export interface SettingsState {
   ttsVolume: number; // 0-1, actual volume level
   autoPlayLecture: boolean;
   playbackSpeed: PlaybackSpeed;
+  assistantAnswersDuringLecture: boolean;
 
   // Agent settings
   selectedAgentIds: string[];
@@ -133,11 +138,16 @@ export interface SettingsState {
    */
   agentSelectionIsUserSet: boolean;
   /**
-   * The user's preset selection while a course's own roster stands in for it
-   * (`restoreAgentSelection`). Empty when nothing is being kept. It returns for
-   * a course without a roster, and on the home page.
+   * The user's explicit preset classmates, parked while a course with its own
+   * (generated) classmates is open: that course is taught by its own
+   * classmates, and the preset choice comes back on the home page and in the
+   * next course without generated classmates. Empty: nothing is parked.
    */
-  presetAgentChoice: string[];
+  parkedPresetAgentIds: string[];
+  /** Always use the preset classmates, even in a course with its own classmates. */
+  presetAgentsInGeneratedCourses: boolean;
+  /** The classroom told the user once that a course's own classmates replaced their preset. */
+  ownClassmatesNoticeSeen: boolean;
 
   // Layout preferences (persisted via localStorage)
   sidebarCollapsed: boolean;
@@ -169,6 +179,7 @@ export interface SettingsState {
   setTTSVolume: (volume: number) => void;
   setAutoPlayLecture: (autoPlay: boolean) => void;
   setPlaybackSpeed: (speed: PlaybackSpeed) => void;
+  setAssistantAnswersDuringLecture: (enabled: boolean) => void;
 
   // Agent actions
   setSelectedAgentIds: (ids: string[]) => void;
@@ -177,7 +188,15 @@ export interface SettingsState {
   /** Set (or clear, with `undefined`) the persisted voice pick for one agent. */
   setAgentVoiceOverride: (agentId: string, voice: AgentVoiceOverride | undefined) => void;
   setAgentSelectionIsUserSet: (isUserSet: boolean) => void;
-  setPresetAgentChoice: (ids: string[]) => void;
+  setParkedPresetAgentIds: (ids: string[]) => void;
+  setPresetAgentsInGeneratedCourses: (enabled: boolean) => void;
+  setOwnClassmatesNoticeSeen: (seen: boolean) => void;
+  /**
+   * Bring parked preset classmates back as the user's explicit selection (the
+   * home page, where new courses start; or "always use my preset classmates"
+   * in the classroom). A no-op when nothing is parked.
+   */
+  restoreParkedPresetAgents: () => void;
 
   // Layout actions
   setSidebarCollapsed: (collapsed: boolean) => void;
@@ -192,6 +211,7 @@ export interface SettingsState {
 const PERSISTED_FIELDS = [
   'ttsVoice',
   'ttsVoiceProviderId',
+  'ttsVoiceAccount',
   'ttsSpeed',
   'asrLanguage',
   'reviewOutlineEnabled',
@@ -200,12 +220,15 @@ const PERSISTED_FIELDS = [
   'ttsVolume',
   'autoPlayLecture',
   'playbackSpeed',
+  'assistantAnswersDuringLecture',
   'selectedAgentIds',
   'agentMode',
   'autoAgentCount',
   'agentVoiceOverrides',
   'agentSelectionIsUserSet',
-  'presetAgentChoice',
+  'parkedPresetAgentIds',
+  'presetAgentsInGeneratedCourses',
+  'ownClassmatesNoticeSeen',
   'sidebarCollapsed',
   'sidebarWidth',
   'chatAreaCollapsed',
@@ -284,6 +307,7 @@ export const useSettingsStore = create<SettingsState>()(
       ttsVolume: 1,
       autoPlayLecture: false,
       playbackSpeed: 1,
+      assistantAnswersDuringLecture: true,
 
       // Agents
       selectedAgentIds: ['default-1', 'default-2', 'default-3'],
@@ -291,17 +315,31 @@ export const useSettingsStore = create<SettingsState>()(
       autoAgentCount: 3,
       agentVoiceOverrides: {},
       agentSelectionIsUserSet: false,
-      presetAgentChoice: [],
+      // Blobs persisted before these fields pick them up through merge
+      parkedPresetAgentIds: [],
+      presetAgentsInGeneratedCourses: false,
+      ownClassmatesNoticeSeen: false,
 
       // Layout preferences
-      sidebarCollapsed: true,
+      // Keep the page list visible on first load so slide previews are discoverable.
+      sidebarCollapsed: false,
       sidebarWidth: 220,
-      chatAreaCollapsed: true,
+      chatAreaCollapsed: false,
       chatAreaWidth: 320,
       dockHeight: DOCK_DEFAULT_HEIGHT,
       dockCollapsed: false,
 
-      setTTSVoice: (voice, providerId) => set({ ttsVoice: voice, ttsVoiceProviderId: providerId }),
+      setTTSVoice: (voice, providerId) => {
+        const service = voiceAccountScope(modelSettingsClient.getState().view, providerId, voice);
+        const account = ownedVoiceScope(service);
+        // The picker releases private choices once their owner has been read.
+        if (service && !account) return;
+        set({
+          ttsVoice: voice,
+          ttsVoiceProviderId: providerId,
+          ttsVoiceAccount: account,
+        });
+      },
       setTTSSpeed: (speed) => set({ ttsSpeed: speed }),
       setASRLanguage: (language) => set({ asrLanguage: language }),
       setReviewOutlineEnabled: (enabled) => set({ reviewOutlineEnabled: enabled }),
@@ -311,6 +349,8 @@ export const useSettingsStore = create<SettingsState>()(
       setTTSVolume: (volume) => set({ ttsVolume: Math.max(0, Math.min(1, volume)) }),
       setAutoPlayLecture: (autoPlay) => set({ autoPlayLecture: autoPlay }),
       setPlaybackSpeed: (speed) => set({ playbackSpeed: speed }),
+      setAssistantAnswersDuringLecture: (enabled) =>
+        set({ assistantAnswersDuringLecture: enabled }),
 
       setSelectedAgentIds: (ids) => set({ selectedAgentIds: ids }),
       setAgentMode: (mode) => set({ agentMode: mode }),
@@ -326,7 +366,23 @@ export const useSettingsStore = create<SettingsState>()(
           return { agentVoiceOverrides: next };
         }),
       setAgentSelectionIsUserSet: (isUserSet) => set({ agentSelectionIsUserSet: isUserSet }),
-      setPresetAgentChoice: (ids) => set({ presetAgentChoice: ids }),
+      setParkedPresetAgentIds: (ids) => set({ parkedPresetAgentIds: ids }),
+      setPresetAgentsInGeneratedCourses: (enabled) =>
+        set({ presetAgentsInGeneratedCourses: enabled }),
+      setOwnClassmatesNoticeSeen: (seen) => set({ ownClassmatesNoticeSeen: seen }),
+      restoreParkedPresetAgents: () =>
+        set((state) => {
+          const parked = Array.isArray(state.parkedPresetAgentIds)
+            ? state.parkedPresetAgentIds
+            : [];
+          if (parked.length === 0) return {};
+          return {
+            agentMode: 'preset' as const,
+            selectedAgentIds: [...parked],
+            agentSelectionIsUserSet: true,
+            parkedPresetAgentIds: [],
+          };
+        }),
 
       setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
       setSidebarWidth: (width) => set({ sidebarWidth: width }),
@@ -357,6 +413,9 @@ export const useSettingsStore = create<SettingsState>()(
         if (version < 7 && typeof state.editRailWidth === 'number') {
           next.sidebarWidth = state.editRailWidth;
         }
+        // v8 moves the question composer into the interaction panel. Show its new
+        // location on the first visit after upgrading, then respect the saved choice.
+        if (version < 8) next.chatAreaCollapsed = false;
         return next;
       },
       // Only known preference fields reach the state; anything else a blob

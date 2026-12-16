@@ -113,7 +113,6 @@ function makeBody() {
       ],
     },
     apiKey: '',
-    model: 'test:model',
   };
 }
 
@@ -953,7 +952,7 @@ describe('POST /api/chat/pi cue_user', () => {
     expect(doneEvent?.data.cueUserReceived).toBe(false);
   });
 
-  it('does not terminate the Director based on the number of rejected calls', async () => {
+  it('hands back when repeated invalid agent calls exhaust the attempt budget', async () => {
     const counter = { value: 0 };
     mockDirectorWithRejectedCalls(counter);
 
@@ -968,7 +967,10 @@ describe('POST /api/chat/pi cue_user', () => {
     const doneEvent = events.find((event) => event.type === 'done');
 
     expect(response.status).toBe(200);
-    expect(counter.value).toBe(20);
+    // Six normal turns allow eighteen attempts. The next one is refused.
+    expect(counter.value).toBe(19);
+    expect(doneEvent?.data.endReason).toBe('delegation_limit');
+    expect(doneEvent?.data.cueUserReceived).toBe(true);
     expect(doneEvent?.data.totalAgents).toBe(0);
     expect(doneEvent?.data.agentHadContent).toBe(false);
   });

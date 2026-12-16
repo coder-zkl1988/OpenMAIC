@@ -1,3 +1,5 @@
+import type { Locale } from '@/lib/i18n/types';
+import type { DiscussionOutcome } from '@/lib/playback/types';
 import type { InteractiveStateEvidence } from '@/lib/interactive/chat-observation';
 /**
  * Shared Type Definitions for Multi-Agent Orchestration
@@ -8,9 +10,200 @@ import type { InteractiveStateEvidence } from '@/lib/interactive/chat-observatio
 
 import type { UIMessage } from 'ai';
 import type { CleanupSource } from '@/lib/playback/auto-resume';
-import type { ThinkingConfig } from './provider';
 
 // Session Types
+// ==================== Classroom Context (persona-driven casting) ====================
+
+/**
+ * Size bounds of the classroom context a Pi request may carry. The route
+ * enforces them (truncating text, dropping what does not fit or does not
+ * resolve); client builders use the same numbers so nothing is cut twice.
+ * Lengths count characters (code points).
+ */
+export const PI_REQUEST_BOUNDS = {
+  /** Ids (agents, scenes, actions) */
+  idMaxChars: 200,
+  discussionTopicMaxChars: 500,
+  discussionPromptMaxChars: 1000,
+  /** A request-sent agent persona (config.agentConfigs[].persona) */
+  personaMaxChars: 2000,
+  addressedAgentIdsMax: 8,
+  /** Turn and learner-turn counts in classPresence */
+  presenceCountMax: 9999,
+  presenceMomentsMax: 64,
+  memoryEntriesMax: 12,
+  memoryPointsPerEntryMax: 8,
+  /** One speaker's gist in a memory entry */
+  memoryGistMaxChars: 60,
+  memoryLearnerQuestionMaxChars: 120,
+  memoryMissedConceptsMax: 8,
+  memoryMissedConceptMaxChars: 80,
+  memoryRepeatedQuestionsMax: 5,
+  memoryRepeatedQuestionMaxChars: 120,
+  memoryAgentNoteMaxChars: 160,
+  /** All text in classMemory together; the oldest entries go first when over */
+  memoryTotalMaxChars: 1500,
+  lectureActionIndexMax: 100_000,
+  /** cue_user.prompt as forwarded to the client */
+  cuePromptMaxChars: 200,
+} as const;
+
+/**
+ * The kind of class moment a discussion session is:
+ * - 'lecture': a scripted lecture moment (a scene's discussion action) opened
+ *   by a student or the assistant, or by the teacher calling on a named student
+ * - 'ask-learner': the teacher puts a question (predict, guess, estimate) to
+ *   the whole class and the learner, who may answer before the class does
+ *   (see LearnerStance)
+ * - 'quiz-review': after a graded quiz with wrong answers; the topic is the
+ *   client's summary of the missed questions (never the answers)
+ */
+export type DiscussionMomentKind = 'lecture' | 'ask-learner' | 'quiz-review';
+
+export const DISCUSSION_MOMENT_KINDS: readonly DiscussionMomentKind[] = [
+  'lecture',
+  'ask-learner',
+  'quiz-review',
+];
+
+/**
+ * The learner's choice on an 'ask-learner' card: answer first, or hear the
+ * class first. Applies until the learner has spoken in the session.
+ */
+export type LearnerStance = 'answer' | 'listen';
+
+export const LEARNER_STANCES: readonly LearnerStance[] = ['answer', 'listen'];
+
+/** Presence facts for one agent across this course's persisted chat sessions */
+export interface ClassPresenceAgent {
+  /** One of config.agentIds; other entries are dropped */
+  agentId: string;
+  /**
+   * Visible messages this agent spoke in Q&A, discussion and aside sessions
+   * (lecture narration and moment cards excluded; interrupted or "..."-only
+   * messages excluded). Integer 0..presenceCountMax.
+   */
+  turns: number;
+  /** Scene of the session where the agent last spoke; absent: never spoke */
+  lastSceneId?: string;
+  /** Learner messages sent since the agent last spoke; absent: never spoke */
+  learnerTurnsSince?: number;
+}
+
+/**
+ * How one lecture moment ended for the learner. The server looks up its
+ * opener, topic and scene in storeState.scenes by actionId; unknown ids drop.
+ */
+export interface ClassMomentOutcome {
+  /** The scene's DiscussionAction.id */
+  actionId: string;
+  outcome: DiscussionOutcome;
+}
+
+/**
+ * Who has been present in this course so far: facts the director states, not
+ * instructions. Built on the client from loaded sessions and lecture badges.
+ */
+export interface ClassPresence {
+  /** At most one entry per agentId, at most config.agentIds.length entries */
+  agents: ClassPresenceAgent[];
+  /** Oldest first, at most PI_REQUEST_BOUNDS.presenceMomentsMax */
+  moments?: ClassMomentOutcome[];
+}
+
+export type ClassMemoryEntryKind = 'lecture-moment' | 'qa' | 'discussion' | 'aside';
+
+export const CLASS_MEMORY_ENTRY_KINDS: readonly ClassMemoryEntryKind[] = [
+  'lecture-moment',
+  'qa',
+  'discussion',
+  'aside',
+];
+
+/** What one speaker said in a memory entry, in a few words */
+export interface ClassMemoryPoint {
+  /** One of config.agentIds; points of other agents are dropped */
+  agentId: string;
+  /** At most PI_REQUEST_BOUNDS.memoryGistMaxChars */
+  gist: string;
+}
+
+/** One earlier exchange of this course */
+export interface ClassMemoryEntry {
+  kind: ClassMemoryEntryKind;
+  /** Scene it happened on; dropped when not in storeState.scenes */
+  sceneId?: string;
+  /** The learner's question in one sentence, at most memoryLearnerQuestionMaxChars */
+  learnerQuestion?: string;
+  /** Each speaker's gist, in speaking order, at most memoryPointsPerEntryMax */
+  points: ClassMemoryPoint[];
+  /** The learner still had an open question when it ended */
+  unresolved?: boolean;
+}
+
+/** Turns per speaker in the entries too old to keep one by one */
+export interface ClassMemoryTally {
+  agentId: string;
+  turns: number;
+}
+
+/** How the learner is doing; given to the teacher and assistant only */
+export interface ClassMemoryLearner {
+  /** Concepts behind quiz questions answered wrong, without answers or scores */
+  missedConcepts?: string[];
+  /** Questions the learner asked more than once */
+  repeatedQuestions?: string[];
+}
+
+/**
+ * Reserved (I33): an agent's latest state of mind, at most one per agent,
+ * never rewriting the persona. Validated by the route; nothing produces it yet.
+ */
+export interface AgentStateNote {
+  agentId: string;
+  /** At most PI_REQUEST_BOUNDS.memoryAgentNoteMaxChars */
+  note: string;
+}
+
+/**
+ * A compact memory of this course's earlier exchanges, built by
+ * lib/chat/class-memory.ts. All its text together stays within
+ * PI_REQUEST_BOUNDS.memoryTotalMaxChars.
+ */
+export interface ClassMemory {
+  /** Oldest first, at most PI_REQUEST_BOUNDS.memoryEntriesMax */
+  entries: ClassMemoryEntry[];
+  olderTallies?: ClassMemoryTally[];
+  learner?: ClassMemoryLearner;
+  agentNotes?: AgentStateNote[];
+}
+
+/** Where the lecture stands on one scene */
+export interface LectureProgress {
+  /** A scene in storeState.scenes; otherwise the progress is dropped */
+  sceneId: string;
+  /**
+   * Index into that scene's actions of the action playing now, or next to
+   * play when paused at a boundary. Speech at indexes <= actionIndex counts as
+   * said (the current line possibly only half). Integer >= 0.
+   */
+  actionIndex: number;
+}
+
+/**
+ * Persisted params of a lecture bubble's discussion badge (a lecture moment
+ * and how it ended), the source of ClassPresence.moments.
+ */
+export interface LectureDiscussionBadgeParams {
+  topic: string;
+  prompt?: string;
+  /** The scene's DiscussionAction.id */
+  discussionActionId?: string;
+  /** The opener actually used (the teacher for a legacy moment without one) */
+  agentId?: string;
+  outcome?: DiscussionOutcome;
+}
+
 export type SessionType = 'qa' | 'discussion' | 'lecture';
 export type SessionStatus =
   | 'idle'
@@ -23,7 +216,13 @@ export type SessionStatus =
 /**
  * Metadata attached to chat messages
  */
-export interface ChatMessageMetadata {
+/** Actual server transcription calls used to compose a learner message. */
+export interface ChatInputAttribution {
+  inputSource?: 'speech';
+  transcriptionCallIds?: readonly string[];
+}
+
+export interface ChatMessageMetadata extends ChatInputAttribution {
   senderName?: string;
   senderAvatar?: string;
   originalRole?: 'teacher' | 'agent' | 'user';
@@ -122,8 +321,17 @@ export function interruptActiveChatSessions(
  */
 export interface SessionConfig {
   agentIds: string[];
+  addressedAgentIds?: string[];
+  classroomContext?: ClassroomContext;
+  momentKind?: DiscussionMomentKind;
+  learnerStance?: LearnerStance;
+  teacherMayCallOnLearner?: boolean;
+  classMemory?: ClassMemory;
+  classPresence?: ClassPresence;
   triggerAgentId?: string; // For discussion: first agent to speak
   defaultAgentId?: string; // For QA: the responding agent
+  /** A teaching-assistant answer shown while the lecture keeps playing. */
+  aside?: boolean;
 }
 
 /**
@@ -295,7 +503,6 @@ import type { SceneOutline } from '@/lib/types/generation';
 import type { AgentTurnSummary, WhiteboardActionRecord } from '@/lib/orchestration/types';
 import type { DirectorCompactionTrace } from '@/lib/chat/pi/director-compaction';
 import type { DirectorToolTraceEntry } from '@/lib/chat/pi/types';
-import type { BaiduSubSources, WebSearchProviderId } from '@/lib/web-search/types';
 
 /**
  * Accumulated director state passed between per-agent requests.
@@ -338,10 +545,12 @@ export type ElementReference =
  * All state is sent from the client on each request
  */
 export interface StatelessChatRequest {
+  uiLocale?: Locale;
   /** Conversation history (client-maintained) */
   messages: UIMessage<ChatMessageMetadata>[];
   /** Current application state */
   storeState: {
+    lectureProgress?: LectureProgress;
     stage: Stage | null;
     scenes: Scene[];
     /** Thin course map available to the Pi Director before it reads any scene. */
@@ -378,6 +587,15 @@ export interface StatelessChatRequest {
   /** Agent configuration */
   config: {
     agentIds: string[];
+    /** Agents explicitly addressed by a learner mention such as `@Alice`. */
+    addressedAgentIds?: string[];
+    /** Bounded classroom state used to keep roles, pacing and recent events coherent. */
+    classroomContext?: ClassroomContext;
+    momentKind?: DiscussionMomentKind;
+    learnerStance?: LearnerStance;
+    teacherMayCallOnLearner?: boolean;
+    classMemory?: ClassMemory;
+    classPresence?: ClassPresence;
     sessionType?: 'qa' | 'discussion';
     /** Discussion topic (for agent-initiated discussions) */
     discussionTopic?: string;
@@ -400,6 +618,10 @@ export interface StatelessChatRequest {
     }>;
     /** Pi PoC: opt in to whiteboard tools; defaults off to keep the first A/B pass comparable. */
     piEnableWhiteboardTools?: boolean;
+    piMaxAgentTurns?: number;
+    piMaxActionsPerAgent?: number;
+    /** Restrict the request to a text-only teaching-assistant aside. */
+    asideToLecture?: boolean;
   };
   /** Accumulated director state from previous per-agent requests */
   directorState?: DirectorState;
@@ -410,29 +632,26 @@ export interface StatelessChatRequest {
     nickname?: string;
     bio?: string;
   };
-  /** OpenAI-compatible API credentials */
-  apiKey: string;
-  baseUrl?: string;
-  model?: string;
-  providerType?: string;
-  /**
-   * Opt-in: enable provider-side thinking for this request. Default is
-   * `{ enabled: false }` (low-latency chat). Eval harness sets this to
-   * `{ enabled: true }` when `EVAL_ENABLE_THINKING=1`.
-   */
-  thinking?: ThinkingConfig;
-  /** UI-selected per-model thinking config. Takes precedence over `thinking`. */
-  thinkingConfig?: ThinkingConfig;
-  /** Toolbar-selected Web Search provider. Resolved server-side independently from the LLM. */
-  webSearchProviderId?: WebSearchProviderId;
-  /** Selected provider credential only; server-managed credentials remain authoritative. */
-  webSearchApiKey?: string;
-  /** Selected provider base URL only; validated server-side and ignored for managed providers. */
-  webSearchBaseUrl?: string;
-  /** Selected Claude Web Search model only. */
-  webSearchModelId?: string;
-  /** Selected Baidu Web Search sub-sources only. */
-  baiduSubSources?: BaiduSubSources;
+}
+
+export interface ClassroomContext {
+  roster: Array<{
+    id: string;
+    name: string;
+    role: string;
+    persona?: string;
+  }>;
+  lecture?: {
+    sceneId?: string | null;
+    actionIndex?: number | null;
+    totalActions?: number;
+    currentEvent?: string;
+  };
+  memory?: Array<{
+    kind: 'learner' | 'agent' | 'event';
+    speaker?: string;
+    text: string;
+  }>;
 }
 
 /**
@@ -450,6 +669,72 @@ export type ParsedToolCall = ParsedAction;
 /**
  * Server-Sent Events for stateless chat API
  */
+/**
+ * Why the director casts a speaker: call_agent's optional `castReason`. A
+ * missing or unknown value is ignored (never fails the call); a valid one is
+ * echoed on agent_start and kept in the message metadata.
+ */
+export const CAST_REASONS = [
+  /** Answers the learner's question or request */
+  'answers_learner',
+  /** The learner (or the teacher) named this agent */
+  'addressed',
+  /** Opens the class moment with their own line */
+  'opens_moment',
+  /** A follow-up "why" / "what if" the last answer opened */
+  'follow_up',
+  /** Voices the confusion their level leads to */
+  'voices_confusion',
+  /** Clears up a confusion, or a peer's wrong or unsure line */
+  'clears_up',
+  /** A concrete example or hands-on tip */
+  'example_or_tip',
+  /** A quick check of understanding */
+  'checks_understanding',
+  /** Puts a direct question to the learner */
+  'asks_learner',
+  /** A short peer reaction */
+  'reacts',
+  /** Closes the moment or leads back to the lesson */
+  'wraps_up',
+  'other',
+] as const;
+
+export type CastReason = (typeof CAST_REASONS)[number];
+
+export function isCastReason(value: unknown): value is CastReason {
+  return typeof value === 'string' && (CAST_REASONS as readonly string[]).includes(value);
+}
+
+/**
+ * The director's casting rules: 'persona' (who each person is decides who
+ * speaks) or 'legacy' (the earlier role-order rules), for A/B evals and
+ * rollback. Server env OPENMAIC_PI_PERSONA_CASTING ('legacy', '0', 'false' or
+ * 'off' selects 'legacy'); default 'persona'.
+ */
+export type PiCastingMode = 'persona' | 'legacy';
+
+/** What an eval-only child stub learns about one call_agent turn */
+export interface PiChildTurnStubInput {
+  agentId: string;
+  agentName: string;
+  role: string;
+  instruction: string;
+  castReason?: CastReason;
+  /** 0-based index of this child turn in the loop */
+  turnIndex: number;
+  /** Scenes whose read_scene evidence was attached to this delegation */
+  evidenceSceneIds: readonly string[];
+}
+
+/**
+ * Eval-only injection point (runPiDirectorLoop opts.childTurnStub, passed on
+ * to buildCallAgentTool): replaces the child LLM run with scripted speech.
+ * call_agent still emits agent_start / text_delta / agent_end and records the
+ * turn; '' is an empty turn. Never set by the route.
+ */
+export type PiChildTurnStub = (input: PiChildTurnStubInput) => string | Promise<string>;
+
 export type StatelessEvent =
   | {
       type: 'agent_start';
@@ -459,6 +744,7 @@ export type StatelessEvent =
         agentName: string;
         agentAvatar?: string;
         agentColor?: string;
+        castReason?: CastReason;
       };
     }
   | { type: 'agent_end'; data: { messageId: string; agentId: string } }
@@ -505,4 +791,12 @@ export type StatelessEvent =
         directorState?: DirectorState;
       };
     }
-  | { type: 'error'; data: { message: string } };
+  | {
+      type: 'error';
+      data: {
+        message: string;
+        errorCode?: 'PROVIDER_ACTION_REQUIRED';
+        reason?: string;
+        messageKey?: string;
+      };
+    };

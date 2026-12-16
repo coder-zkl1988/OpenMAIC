@@ -11,6 +11,10 @@
  *     run waits for `confirm-outline`), `countdown` (the run confirms its
  *     outline itself after a short pause, unless `hold-outline` turned it
  *     into a `wait` run first) or `auto` (the outline is confirmed at once).
+ *     With billing enabled (`OPENMAIC_BILLING_CREDITS_PER_RUN`), the run's
+ *     fixed credits are reserved with the run: 402 `INSUFFICIENT_CREDITS`
+ *     when the owner's account cannot cover them, 403
+ *     `BILLING_ACCOUNT_REQUIRED` when the owner is not an account owner.
  *     A host's `authorizeStart` hook may refuse the start last, with its own
  *     status and code (`lib/server/generation-run-hooks`).
  *

@@ -282,6 +282,7 @@ export function buildChildActionTools(opts: {
   send: SendEvent;
   onActionDone: (record?: WhiteboardActionRecord) => void;
   abortSignal?: AbortSignal;
+  maxActionsPerAgent?: number;
   enableWhiteboardTools: boolean;
   whiteboardState?: PiWhiteboardRuntimeState;
   /** Present only for a selected-element-grounded turn. */
@@ -318,6 +319,7 @@ export function buildChildActionTools(opts: {
   );
   const whiteboardState = opts.whiteboardState ?? createPiWhiteboardRuntimeState(opts.body);
 
+  let actionCount = 0;
   const makeActionTool = <
     TParams extends
       | typeof SpotlightParams
@@ -345,6 +347,22 @@ export function buildChildActionTools(opts: {
     parameters,
     executionMode: 'sequential',
     execute: async (_toolCallId, params) => {
+      if (opts.maxActionsPerAgent !== undefined && actionCount >= opts.maxActionsPerAgent) {
+        return {
+          content: [
+            {
+              type: 'text',
+              text: `Action limit (${opts.maxActionsPerAgent}) reached for this classroom agent turn.`,
+            },
+          ],
+          details: {
+            skipped: true,
+            reason: 'action_limit',
+            maxActionsPerAgent: opts.maxActionsPerAgent,
+          },
+        };
+      }
+      actionCount += 1;
       if (name === 'wb_draw_shape') {
         const error = legacyShapeCompatibilityError(params);
         if (error)

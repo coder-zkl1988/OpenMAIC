@@ -297,18 +297,18 @@ describe('Pi director prompt closure routing', () => {
     expect(system).toContain(
       'Before each model request, a fresh whiteboard state is appended as data at the end of the context',
     );
-    expect(system).toContain(
-      'The tail contains `whiteboard.lastSeq`, not a `nextMutation` receipt',
-    );
+    expect(system).toContain('The host tracks the board version');
+    expect(system).toContain('mutations in one reply apply in order on top of each other');
+    expect(system).not.toContain('nextMutation');
+    expect(system).not.toContain('expectedLastSeq');
     expect(system).not.toContain('read again between successful mutations');
     expect(system).toContain(
       'visibility result of `closed` means the Browser whiteboard is currently hidden',
     );
     expect(system).toContain('it does not mean whiteboard tools are unavailable');
     expect(system).toContain(
-      'copy `nextMutation.expectedLastSeq` exactly from the latest successful `wb_read` or mutation result',
+      'After `STALE_STATE` the board changed since you last saw it and nothing was written',
     );
-    expect(system).toContain('use `null` only when that value is `null`');
     expect(system).toContain('A `closed` visibility must not stop the requested mutation');
     expect(system).toContain('call `wb_open` before the first mutation');
     expect(system).toContain('even when you have not observed the current visibility');
@@ -356,15 +356,13 @@ describe('Pi director prompt closure routing', () => {
   it('keeps concept and mechanism questions teacher-led before student reactions', () => {
     const prompt = buildDirectorPrompt(makeBody(), agents);
 
-    expect(prompt).toContain('call the teacher first when available');
-    expect(prompt).toContain('Use the assistant fallback only under rule 6');
-    expect(prompt).toContain('concept/mechanism/process questions');
-    expect(prompt).toContain('first substantive answer should come from the teacher by default');
-    expect(prompt).toContain('or a teaching assistant when the teacher is unavailable');
     expect(prompt).toContain(
-      'Students may react after the teacher/assistant has made the core point',
+      'For an unaddressed question needing a substantive explanation, ask the teacher',
     );
-    expect(prompt).toContain('do not let a student take the first substantive explanation');
+    expect(prompt).toContain(
+      'A learner addressing a classmate or a scripted class moment takes precedence',
+    );
+    expect(prompt).toContain('A student can share a guess or example from their own perspective');
   });
 
   it('lets the Director choose when useful classroom turns are complete', () => {
@@ -987,4 +985,34 @@ it('only claims hidden board tools are available when a board service exists', (
   expect(buildDirectorPrompt(makeBody(), agents, true, true)).toContain(
     'A hidden panel does not mean drawing tools are unavailable.',
   );
+});
+
+describe('classroom fetch_url prompt sections (#1925)', () => {
+  it('tells the Director about Child web reading only when fetch_url is available', () => {
+    const withFetch = buildDirectorPrompt(makeBody(), agents, true, false, {
+      searchConfigured: true,
+    });
+    expect(withFetch).toContain('Child web_search: configured and available.');
+    expect(withFetch).toContain('Child fetch_url: available.');
+
+    const withoutFetch = buildDirectorPrompt(makeBody(), agents, true, false);
+    expect(withoutFetch).not.toContain('Child web capabilities');
+    expect(withoutFetch).not.toContain('fetch_url');
+  });
+
+  it('adds the Child reading section only with fetch_url in the inventory', () => {
+    const withFetch = buildNativeChildPrompt(
+      makeBody(),
+      agents[0],
+      [],
+      ['web_search', 'fetch_url'],
+    );
+    const searchOnly = buildNativeChildPrompt(makeBody(), agents[0], [], ['web_search']);
+
+    expect(withFetch).toContain('# Reading web evidence');
+    expect(withFetch).toContain('Base your answer on the returned preview');
+    expect(withFetch).not.toContain('nextOffset');
+    expect(searchOnly).not.toContain('# Reading web evidence');
+    expect(searchOnly).not.toContain('fetch_url');
+  });
 });

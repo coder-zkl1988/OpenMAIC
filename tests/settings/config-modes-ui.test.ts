@@ -44,6 +44,7 @@ import {
   type ModelSettingsView,
 } from '@/lib/model-settings/client';
 import type { ModelConfigLayer } from '@/lib/server/model-config/resolve-slot';
+import type { SettingsSection } from '@/lib/types/settings';
 import { setDeploymentConfigForTests } from '@/lib/server/model-config/runtime';
 import {
   applyModelSettingsChange,
@@ -154,10 +155,16 @@ function recordingApply(view: ModelSettingsView) {
   return { apply, changes };
 }
 
-async function openDialog(view: ModelSettingsView) {
+async function openDialog(view: ModelSettingsView, initialSection?: SettingsSection) {
   served = view;
   modelSettingsClient.adopt(view);
-  mount(createElement(SettingsDialog, { open: true, onOpenChange: () => {} }));
+  mount(
+    createElement(SettingsDialog, {
+      open: true,
+      onOpenChange: () => {},
+      ...(initialSection ? { initialSection } : {}),
+    }),
+  );
   await flush();
   return [...document.body.querySelectorAll('[data-testid^="settings-nav-"]')].map((item) =>
     item.getAttribute('data-testid')!.replace('settings-nav-', ''),
@@ -165,11 +172,97 @@ async function openDialog(view: ModelSettingsView) {
 }
 
 describe('the settings sections', () => {
-  it('lists Token Plan, Model Services and Course Model when users may set things up', async () => {
+  it.each([false, true])(
+    'manages only the declared personal account with user keys off and all slots locked=%s',
+    async (locked) => {
+      const view = viewFor({
+        allowUserKeys: false,
+        ...(locked ? { lock: 'all' as const } : {}),
+        providers: {
+          ...providers,
+          personal: { preset: 'chatgpt-plan', models: ['listed'] },
+        },
+      });
+      Object.assign(view.providers.find((provider) => provider.id === 'personal')!, {
+        accountModelsUrl: '/api/chatgpt-plan/models',
+      });
+      let state = 'disconnected';
+      let modelName = 'Listed account model';
+      const calls: string[] = [];
+      vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input);
+        calls.push(`${init?.method ?? 'GET'} ${path}`);
+        if (path.endsWith('/status'))
+          return Response.json({
+            success: true,
+            status: { available: true, state, noticeAcknowledged: true },
+          });
+        if (path.startsWith('/api/chatgpt-plan/models')) {
+          if (state !== 'connected') return Response.json({ success: false }, { status: 401 });
+          if (path.endsWith('?refresh=1')) modelName = 'Updated account model';
+          return Response.json({
+            success: true,
+            models: [
+              { id: 'listed', name: modelName },
+              { id: 'other', name: 'Other account model' },
+            ],
+          });
+        }
+        if (path.endsWith('/api/model-config')) return Response.json(view);
+        return Response.json({ enabled: false, runtimeEnabled: false });
+      });
+      const nav = await openDialog(view);
+      expect(nav).toContain('token-plan');
+      expect(nav).not.toContain('model-services');
+      click(document.body.querySelector<HTMLElement>('[data-testid="settings-nav-token-plan"]')!);
+      await flush();
+      expect(document.body.textContent).toContain('settings.chatgptPlan.signIn');
+      expect(document.body.textContent).not.toContain('DeepSeek');
+      const focus = async (next: string) => {
+        state = next;
+        act(() => {
+          window.dispatchEvent(new Event('focus'));
+        });
+        await flush();
+      };
+      await focus('reauth-required');
+      expect(document.body.textContent).toContain('settings.chatgptPlan.signInAgain');
+      expect(document.body.textContent).toContain('settings.tokenPlan.disconnect');
+      await focus('connected');
+      const models = document.querySelector('details');
+      expect(models).not.toBeNull();
+      expect(models!.open).toBe(false);
+      click(models!.querySelector('summary')!);
+      expect(models!.open).toBe(true);
+      expect(models!.textContent).toContain('Listed account model');
+      click(byText('settings.chatgptPlan.refreshModels'));
+      await flush();
+      expect(calls).toContain('GET /api/chatgpt-plan/models?refresh=1');
+      expect(calls).not.toContain('PUT /api/model-config');
+      expect(document.body.textContent).toContain('Updated account model');
+      expect(document.body.textContent).not.toContain('Other account model');
+      expect(document.body.textContent).not.toContain('settings.addNewModel');
+    },
+  );
+
+  it('falls back to the first available section when account auth is disabled', async () => {
+    const original = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === '/api/auth/me'
+        ? Promise.resolve(Response.json({ errorCode: 'ACCOUNT_AUTH_DISABLED' }, { status: 404 }))
+        : original(input, init),
+    );
     const nav = await openDialog(
       viewFor({ providers, slots: { llm: 'operator:deepseek-v4-pro' } }),
     );
     expect(nav).toEqual(['token-plan', 'model-services', 'course-models', 'general']);
+  });
+
+  it('lists Token Plan, Model Services and Course Model when users may set things up', async () => {
+    const nav = await openDialog(
+      viewFor({ providers, slots: { llm: 'operator:deepseek-v4-pro' } }),
+    );
+    expect(nav).toEqual(['account', 'token-plan', 'model-services', 'course-models', 'general']);
   });
 
   it('lists only Course Model without user keys', async () => {
@@ -181,7 +274,7 @@ describe('the settings sections', () => {
         lock: ['document'],
       }),
     );
-    expect(nav).toEqual(['course-models', 'general']);
+    expect(nav).toEqual(['account', 'course-models', 'general']);
     // Opened on its default section (Token Plan), it lands on Course Model.
     expect(document.body.textContent).toContain('settings.courseModels.nav');
   });
@@ -197,7 +290,7 @@ describe('the settings sections', () => {
         allowUserKeys: false,
       }),
     );
-    expect(nav).toEqual(['model-services', 'course-models', 'general']);
+    expect(nav).toEqual(['account', 'model-services', 'course-models', 'general']);
     click(document.body.querySelector<HTMLElement>('[data-testid="settings-nav-model-services"]')!);
     await flush();
     const tabs = [...document.body.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent);
@@ -264,8 +357,9 @@ describe('the settings sections', () => {
   it('shows the diagram with every card read-only when the administrator fixed everything', async () => {
     const nav = await openDialog(
       viewFor({ providers, slots: { llm: 'operator:deepseek-v4-pro' }, lock: 'all' }),
+      'course-models',
     );
-    expect(nav).toEqual(['course-models', 'general']);
+    expect(nav).toEqual(['account', 'course-models', 'general']);
     expect(document.body.querySelector('[data-admin-notice]')?.textContent).toContain(
       'settings.modelSettings.adminNotice',
     );
@@ -313,7 +407,7 @@ describe('labels without user keys or with everything locked', () => {
   });
 
   it('names them on the read-only diagram', async () => {
-    await openDialog(viewFor({ ...labelled, lock: 'all' }));
+    await openDialog(viewFor({ ...labelled, lock: 'all' }), 'course-models');
     const line = (slot: string) =>
       document.body.querySelector(`[data-locked-slot="${slot}"]`)?.textContent;
     expect(line('document')).toContain('MinerU');
@@ -415,6 +509,7 @@ describe('the course material extractor picker', () => {
   const openMaterials = async () => {
     mount(
       createElement(GenerationToolbar, {
+        maxDocumentBytes: 50 * 1024 * 1024,
         courseMaterials: [],
         onCourseMaterialsAdd: () => {},
         onCourseMaterialRemove: () => {},
@@ -455,12 +550,53 @@ describe('the course material extractor picker', () => {
 describe('the home toolbar model picker', () => {
   const toolbar = () =>
     createElement(GenerationToolbar, {
+      maxDocumentBytes: 50 * 1024 * 1024,
       courseMaterials: [],
       onCourseMaterialsAdd: () => {},
       onCourseMaterialRemove: () => {},
       onPdfError: () => {},
       onSettingsOpen: () => {},
     });
+
+  it('opens Token Plan from the home toolbar and the agent slot when only the personal account can be managed', async () => {
+    const view = viewFor({
+      allowUserKeys: false,
+      providers: { personal: { preset: 'chatgpt-plan', models: ['solar'] } },
+    });
+    view.providers[0].accountModelsUrl = '/api/chatgpt-plan/models';
+    vi.stubGlobal('fetch', async () =>
+      Response.json({ success: true, status: { available: true, state: 'disconnected' } }),
+    );
+    modelSettingsClient.adopt(view);
+    const open = vi.fn();
+    mount(
+      createElement(GenerationToolbar, {
+        maxDocumentBytes: 50 * 1024 * 1024,
+        courseMaterials: [],
+        onCourseMaterialsAdd: () => {},
+        onCourseMaterialRemove: () => {},
+        onPdfError: () => {},
+        onSettingsOpen: open,
+      }),
+    );
+    await flush();
+    click(byText('toolbar.configureProvider'));
+    expect(open).toHaveBeenLastCalledWith('token-plan');
+    open.mockClear();
+    mount(
+      createElement(SlotPicker, {
+        view,
+        slot: view.slots.find(({ slot }) => slot === 'agent')!,
+        apply: recordingApply(view).apply,
+        t: T,
+        onDone: () => {},
+        onManageProviders: open,
+      }),
+    );
+    await flush();
+    click(byText('settings.tokenPlan.nav'));
+    expect(open).toHaveBeenCalledWith('token-plan');
+  });
 
   it('offers the choice while llm can be set', () => {
     modelSettingsClient.adopt(viewFor({ providers, slots: { llm: 'operator:deepseek-v4-pro' } }));

@@ -48,6 +48,7 @@ const log = createLogger('AgentSkills');
 
 /** Where skills live. Overridable so a deployment can mount its own set. */
 export const skillsDir = agentRuntimeConfig.skillsDir;
+/** Read-only local skill roots exposed by the desktop shell. */
 export const publicSkillsDirs = agentRuntimeConfig.publicSkillsDirs;
 
 /** The machine-checkable half of a skill. Every field is optional. */
@@ -237,87 +238,18 @@ function virtualSkillFile(skill: {
   ].join('\n');
 }
 
-async function loadPublicSkills(): Promise<LoadedSkill[]> {
-  if (publicCache) return publicCache;
-  const loaded: LoadedSkill[] = [];
-  const seen = new Set<string>();
-  for (const root of publicSkillsDirs) {
-    if (!existsSync(root)) continue;
-    let canonicalRoot: string;
-    try {
-      canonicalRoot = await realpath(root);
-    } catch {
-      continue;
-    }
-    const posixRoot = toPosixPath(root);
-    const env = new PosixNormalizingEnv({ cwd: posixRoot });
-    const result = await loadSkills(env, posixRoot);
-    for (const d of result.diagnostics) log.warn(`${d.code}: ${d.message} (${d.path})`);
-    for (const skill of result.skills as Skill[]) {
-      let canonicalSkill: string;
-      try {
-        canonicalSkill = await realpath(skill.filePath);
-      } catch {
-        continue;
-      }
-      const relativeSkill = relative(canonicalRoot, canonicalSkill);
-      if (
-        relativeSkill === '..' ||
-        relativeSkill.startsWith(`..${sep}`) ||
-        isAbsolute(relativeSkill)
-      ) {
-        log.warn(`skipping public skill outside configured root: ${skill.filePath}`);
-        continue;
-      }
-      const id = `local-${skill.name}`;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      const constraintsPath = join(dirname(skill.filePath), 'outline-constraints.json');
-      let constraints: OutlineConstraints | null = null;
-      if (existsSync(constraintsPath)) {
-        try {
-          constraints = JSON.parse(readFileSync(constraintsPath, 'utf8')) as OutlineConstraints;
-        } catch (err) {
-          log.warn(`unparseable ${constraintsPath}: ${String(err)}`);
-        }
-      }
-      const title = readSkillTitle(skill.filePath);
-      const content = wrapPublicSkillContent(skill.content);
-      loaded.push({
-        id,
-        name: id,
-        ...(title ? { title } : {}),
-        description: skill.description,
-        content,
-        filePath: skill.filePath,
-        virtualFileContent: virtualSkillFile({
-          name: id,
-          title: title ?? id,
-          description: skill.description,
-          content: skill.content,
-          wrap: wrapPublicSkillContent,
-        }),
-        constraints,
-        source: 'public',
-      });
-    }
-  }
-  return (publicCache = loaded);
-}
-
 /** Load builtin filesystem skills once; database skills remain owner-scoped and live. */
-async function listBuiltinSkills(): Promise<LoadedSkill[]> {
-  if (builtinCache) return builtinCache;
-  if (!existsSync(skillsDir)) return (builtinCache = []);
+async function loadBuiltinSkills(directory: string): Promise<LoadedSkill[]> {
+  if (!existsSync(directory)) return [];
 
-  const posixSkillsDir = toPosixPath(skillsDir);
+  const posixSkillsDir = toPosixPath(directory);
   const env = new PosixNormalizingEnv({ cwd: posixSkillsDir });
   const { skills, diagnostics } = await loadSkills(env, posixSkillsDir);
   for (const d of diagnostics) {
     log.warn(`${d.code}: ${d.message} (${d.path})`);
   }
 
-  builtinCache = skills.map((skill: Skill) => {
+  return skills.map((skill: Skill) => {
     // The constraint file is a sibling of SKILL.md. Deliberately a separate
     // file rather than more frontmatter: the frontmatter is the model-visible
     // contract, this is the checker's, and mixing them means every schema
@@ -343,42 +275,91 @@ async function listBuiltinSkills(): Promise<LoadedSkill[]> {
       source: 'builtin' as const,
     };
   });
-  return builtinCache;
 }
 
-async function loadBuiltinSkills(directory: string): Promise<LoadedSkill[]> {
-  if (!existsSync(directory)) return [];
-  const posixSkillsDir = toPosixPath(directory);
-  const env = new PosixNormalizingEnv({ cwd: posixSkillsDir });
-  const { skills, diagnostics } = await loadSkills(env, posixSkillsDir);
-  for (const d of diagnostics) log.warn(`${d.code}: ${d.message} (${d.path})`);
-  return (skills as Skill[]).map((skill) => {
-    const constraintsPath = join(dirname(skill.filePath), 'outline-constraints.json');
-    let constraints: OutlineConstraints | null = null;
-    if (existsSync(constraintsPath)) {
-      try {
-        constraints = JSON.parse(readFileSync(constraintsPath, 'utf8')) as OutlineConstraints;
-      } catch (err) {
-        log.warn(`unparseable ${constraintsPath}: ${String(err)}`);
-      }
+async function listBuiltinSkills(): Promise<LoadedSkill[]> {
+  return (builtinCache ??= await loadBuiltinSkills(skillsDir));
+}
+
+/** Load read-only public skills from explicitly configured local directories. */
+async function loadPublicSkills(): Promise<LoadedSkill[]> {
+  if (publicCache) return publicCache;
+  const loaded: LoadedSkill[] = [];
+  const seen = new Set<string>();
+
+  for (const root of publicSkillsDirs) {
+    if (!existsSync(root)) continue;
+    let canonicalRoot: string;
+    try {
+      canonicalRoot = await realpath(root);
+    } catch {
+      continue;
     }
-    const title = readSkillTitle(skill.filePath);
-    return {
-      id: skill.name,
-      name: skill.name,
-      ...(title ? { title } : {}),
-      description: skill.description,
-      content: skill.content,
-      filePath: skill.filePath,
-      constraints,
-      source: 'builtin' as const,
-    };
-  });
+
+    const posixRoot = toPosixPath(root);
+    const env = new PosixNormalizingEnv({ cwd: posixRoot });
+    const result = await loadSkills(env, posixRoot);
+    for (const diagnostic of result.diagnostics) {
+      log.warn(`${diagnostic.code}: ${diagnostic.message} (${diagnostic.path})`);
+    }
+
+    for (const skill of result.skills as Skill[]) {
+      let canonicalSkill: string;
+      try {
+        canonicalSkill = await realpath(skill.filePath);
+      } catch {
+        continue;
+      }
+      const relativeSkill = relative(canonicalRoot, canonicalSkill);
+      if (
+        relativeSkill === '..' ||
+        relativeSkill.startsWith(`..${sep}`) ||
+        isAbsolute(relativeSkill)
+      ) {
+        log.warn(`skipping public skill outside configured root: ${skill.filePath}`);
+        continue;
+      }
+
+      const id = `local-${skill.name}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const constraintsPath = join(dirname(skill.filePath), 'outline-constraints.json');
+      let constraints: OutlineConstraints | null = null;
+      if (existsSync(constraintsPath)) {
+        try {
+          constraints = JSON.parse(readFileSync(constraintsPath, 'utf8')) as OutlineConstraints;
+        } catch (error) {
+          log.warn(`unparseable ${constraintsPath}: ${String(error)}`);
+        }
+      }
+      const title = readSkillTitle(skill.filePath);
+      loaded.push({
+        id,
+        name: id,
+        ...(title ? { title } : {}),
+        description: skill.description,
+        content: wrapPublicSkillContent(skill.content),
+        filePath: skill.filePath,
+        virtualFileContent: virtualSkillFile({
+          name: id,
+          title: title ?? id,
+          description: skill.description,
+          content: skill.content,
+          wrap: wrapPublicSkillContent,
+        }),
+        constraints,
+        source: 'public',
+      });
+    }
+  }
+
+  publicCache = loaded;
+  return loaded;
 }
 
 let classroomCache: LoadedSkill[] | null = null;
 
-/** Skills mounted for classroom generation, independent of authoring skills. */
+/** Classroom guidance uses the shared discovery/read protocol, outside the authoring catalog. */
 export async function listClassroomSkills(): Promise<LoadedSkill[]> {
   return (classroomCache ??= await loadBuiltinSkills(agentRuntimeConfig.classroomSkillsDir));
 }
@@ -773,15 +754,14 @@ export function createNativeSkillReadTool(
   installedSkills: readonly LoadedSkill[] | (() => readonly LoadedSkill[]),
   onActivate: (skill: LoadedSkill) => void,
 ): AgentTool<typeof NativeReadParams, unknown> {
-  const installed = typeof installedSkills === 'function' ? installedSkills() : installedSkills;
-  const roots = [
-    skillsDir,
-    ...publicSkillsDirs,
-    ...installed
-      .filter((skill) => skill.source === 'builtin')
-      .map((skill) => dirname(skill.filePath)),
-  ];
-  const assertAllowed = async (path: string): Promise<string> => {
+  const assertAllowed = async (path: string, skills: readonly LoadedSkill[]): Promise<string> => {
+    const roots = [
+      skillsDir,
+      ...publicSkillsDirs,
+      ...skills
+        .filter((skill) => skill.source === 'builtin')
+        .map((skill) => dirname(skill.filePath)),
+    ];
     const canonical = await realpath(path);
     for (const root of roots) {
       let canonicalRoot: string;
@@ -801,11 +781,10 @@ export function createNativeSkillReadTool(
     description: 'Read a text file. Paths are limited to installed skill directories.',
     parameters: NativeReadParams,
     async execute(_id, params: Static<typeof NativeReadParams>) {
+      const skills = typeof installedSkills === 'function' ? installedSkills() : installedSkills;
       // Database skills have deliberately virtual paths. Match the path
       // exactly against this run's already-loaded owner-scoped registry and
       // return memory; never pass it to realpath or widen filesystem access.
-      const skills: readonly LoadedSkill[] =
-        typeof installedSkills === 'function' ? installedSkills() : installedSkills;
       const virtual = skills.find(
         (skill) =>
           (skill.source === 'user' || skill.source === 'public') && params.path === skill.filePath,
@@ -832,9 +811,10 @@ export function createNativeSkillReadTool(
       if (params.path.startsWith(USER_SKILL_VIRTUAL_ROOT)) {
         throw new Error('read is limited to the loaded user skill');
       }
-      const canonical = await assertAllowed(resolve(skillsDir, params.path));
+      const canonical = await assertAllowed(resolve(skillsDir, params.path), skills);
       await access(canonical, constants.R_OK);
-      const text = await readFile(canonical, 'utf8');
+      const text = await readFile(/* turbopackIgnore: true */ canonical, 'utf8');
+      const lines = text.split(/\r?\n/);
       const offset = Math.max(1, Math.floor(params.offset ?? 1));
       const limit = Math.max(1, Math.floor(params.limit ?? NATIVE_READ_DEFAULT_LINE_LIMIT));
       let selected: LoadedSkill | undefined;
@@ -847,21 +827,16 @@ export function createNativeSkillReadTool(
         }
       }
       if (selected) onActivate(selected);
-      const selectedText =
-        selected?.source === 'public' ? (selected.virtualFileContent ?? selected.content) : text;
-      const selectedLines = selectedText.split(/\r?\n/);
       return {
-        content: [
-          { type: 'text', text: selectedLines.slice(offset - 1, offset - 1 + limit).join('\n') },
-        ],
+        content: [{ type: 'text', text: lines.slice(offset - 1, offset - 1 + limit).join('\n') }],
         details: {
           path: canonical,
           offset,
-          lines: Math.min(limit, Math.max(0, selectedLines.length - offset + 1)),
-          totalLines: selectedLines.length,
+          lines: Math.min(limit, Math.max(0, lines.length - offset + 1)),
+          totalLines: lines.length,
           ...(selected ? { skill: selected.id } : {}),
           // Identity of the WHOLE file, not of the window returned above.
-          sourceHash: skillSourceHash(selectedText),
+          sourceHash: skillSourceHash(text),
         },
       };
     },

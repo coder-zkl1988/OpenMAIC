@@ -19,7 +19,8 @@ import { makeDocument, makeSlideScene } from './_stage-fixtures';
  *     runtime on OR off.
  *   - `runtime` (`isAgentRuntimeConfigured()`, the flag AND a DATABASE_URL):
  *     agent features (the session-scoped material reads, which name an agent
- *     session).
+ *     session). The filesystem-backed Skill catalog is available separately
+ *     so the desktop can discover local public skills without the runner.
  *
  * Neither may answer a 500 from a store that cannot connect: without a
  * DATABASE_URL both answer a clean 404. This suite drives the REAL

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { AGENT_SESSION_PG_MIGRATIONS, ensureAgentSessionSchema } from '../src/agent-session/pg.js';
 import { ASSET_PG_MIGRATIONS, ensureAssetSchema } from '../src/asset/pg.js';
+import { BILLING_PG_MIGRATIONS, ensureBillingSchema } from '../src/billing/pg.js';
 import { DOCUMENT_PG_MIGRATIONS, ensureDocumentSchema } from '../src/document/pg.js';
 import {
   AGENT_SESSION_MATERIAL_PG_MIGRATIONS,
@@ -31,6 +32,7 @@ const STORES = [
   { set: AGENT_SESSION_PG_MIGRATIONS, ensure: ensureAgentSessionSchema },
   { set: AGENT_SESSION_MATERIAL_PG_MIGRATIONS, ensure: ensureAgentSessionMaterialSchema },
   { set: USER_SKILL_PG_MIGRATIONS, ensure: ensureUserSkillSchema },
+  { set: BILLING_PG_MIGRATIONS, ensure: ensureBillingSchema },
 ];
 
 async function ensureAll(queryable: MigrationQueryable): Promise<void> {

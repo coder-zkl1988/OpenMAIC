@@ -28,7 +28,6 @@ export async function GET(req: NextRequest) {
   const respond = async (ownerId?: string, responseHeaders = new Headers()) => {
     const skills = ownerId ? await listSkills(ownerId) : await listSkills();
     responseHeaders.set('Cache-Control', 'no-store');
-
     return NextResponse.json(
       skills.map((s) => ({
         id: s.id,
@@ -41,8 +40,9 @@ export async function GET(req: NextRequest) {
       { headers: responseHeaders },
     );
   };
-  // Browsing filesystem skills does not require the background runner or its
-  // database. Only add private user skills when their owner store is available.
+  // Local public skills are read-only filesystem data and can be listed when
+  // the background runtime is disabled. Owner skills still require the normal
+  // persistence-backed request owner path.
   if (!isAgentRuntimeConfigured()) return respond();
   return withRequestOwner(req, ({ ownerId }, headers) => respond(ownerId, headers));
 }

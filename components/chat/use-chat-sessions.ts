@@ -1,6 +1,10 @@
 'use client';
 
 import { sampleInteractiveState } from '@/lib/interactive/chat-observation';
+import {
+  providerFailureText,
+  translateFailureText,
+} from '@/lib/generation-run-client/failure-message';
 
 import { useState, useCallback, useRef, useEffect } from 'react';
 import {
@@ -11,11 +15,21 @@ import {
   type SessionType,
   type SessionStatus,
   type ChatMessageMetadata,
+  type ChatInputAttribution,
+  type ClassroomContext,
   type DirectorState,
   type PiSessionBoundaryContext,
   type StatelessEvent,
   type ElementReference,
 } from '@/lib/types/chat';
+import { buildClassMemory, loadQuizMisses } from '@/lib/chat/class-memory';
+import {
+  buildClassPresence,
+  withRequestMessages,
+  upsertLectureMomentBadge,
+} from '@/lib/chat/class-presence';
+import type { DiscussionOutcome } from '@/lib/playback/types';
+import type { LectureDiscussionBadgeParams } from '@/lib/types/chat';
 import type { DiscussionRequest } from '@/components/roundtable';
 import type { Action } from '@/lib/types/action';
 import type { Stage } from '@/lib/types/stage';
@@ -25,6 +39,7 @@ import { useCanvasStore } from '@/lib/store/canvas';
 import { useSettingsStore } from '@/lib/store/settings';
 import { useUserProfileStore } from '@/lib/store/user-profile';
 import { useAgentRegistry } from '@/lib/orchestration/registry/store';
+import type { AgentConfig } from '@/lib/orchestration/registry/types';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { classroomChatUsable, loadModelCapabilities } from '@/lib/model-settings/capabilities';
 import { USER_AVATAR } from '@/lib/types/roundtable';
@@ -42,6 +57,7 @@ import type { CleanupSource } from '@/lib/playback/auto-resume';
 import { nanoid } from 'nanoid';
 import { isWhiteboardReferenceAvailable } from '@/lib/whiteboard/element-reference';
 import { refreshWhiteboardRuntimeProjection } from '@/lib/whiteboard/runtime/browser-projection';
+import { withAbort } from '@/lib/web-fetch/abort';
 
 const log = createLogger('ChatSessions');
 const SOFT_CLOSE_TIMEOUT_MS = 15_000;
@@ -124,12 +140,20 @@ export function consumePiSessionBoundaryContext(
 }
 
 interface UseChatSessionsOptions {
+  classroomContext?: ClassroomContext;
   onLiveSpeech?: (text: string | null, agentId?: string | null) => void;
   onSpeechProgress?: (ratio: number | null) => void;
   onThinking?: (state: { stage: string; agentId?: string } | null) => void;
   onCueUser?: (fromAgentId?: string, prompt?: string, options?: string[]) => void;
   onActiveBubble?: (messageId: string | null) => void;
   onLiveSessionError?: () => void;
+  /**
+   * Called as soon as a QA/Discussion session is ended by a manual stop, a
+   * soft-close confirmation or a scene switch, before waiting for an in-flight
+   * whiteboard action.
+   * Speech for the ended turn should stop here rather than after that wait.
+   */
+  onLiveSessionStopping?: (source: 'manual_stop' | 'soft_close_confirmed' | 'scene_switch') => void;
   /** Called immediately when the server semantically closes a QA/Discussion session. */
   onSoftCloseSession?: (payload: SessionCleanupPayload) => void;
   /** Called when a QA/Discussion session completes naturally (director end). */
@@ -141,13 +165,20 @@ interface UseChatSessionsOptions {
     agentId: string | null,
   ) => void;
   /** When provided and returns true, StreamBuffer holds on the current text item after reveal. */
-  shouldHoldAfterReveal?: () => { holding: boolean; segmentDone: number } | boolean;
+  shouldHoldAfterReveal?: (
+    messageId?: string,
+    partId?: string,
+  ) => { holding: boolean; segmentDone: number } | boolean;
+  onAsideLiveSpeech?: (text: string | null, agentId?: string | null) => void;
+  onAsideThinking?: (state: { stage: string; agentId?: string } | null) => void;
 }
 
 export type ChatRequestTemplate = {
   messages: UIMessage<ChatMessageMetadata>[];
   config: {
     agentIds: string[];
+    addressedAgentIds?: string[];
+    classroomContext?: ClassroomContext;
     sessionType?: string;
     agentConfigs?: Record<string, unknown>[];
     piEnableWhiteboardTools?: boolean;
@@ -159,9 +190,63 @@ export type ChatRequestTemplate = {
   elementReference?: ElementReference;
 };
 
-export interface ChatMessageSendOptions {
+export interface ChatMessageSendOptions extends ChatInputAttribution {
   elementReference?: ElementReference;
+  addressedAgentIds?: string[];
   onResponseAccepted?: (response: Response) => void;
+}
+
+export interface AsideMessageSendOptions extends ChatMessageSendOptions {
+  agentId: string;
+}
+
+export function isAsideSession(session: Pick<ChatSession, 'config'>): boolean {
+  return session.config?.aside === true;
+}
+
+function toTextOnlyAgentConfig(
+  agent: AgentConfig | undefined,
+): Record<string, unknown> | undefined {
+  if (!agent) return undefined;
+  const { createdAt: _createdAt, updatedAt: _updatedAt, isDefault: _isDefault, ...rest } = agent;
+  return { ...rest, allowedActions: [] };
+}
+
+function buildAsideRequestTemplate({
+  messages,
+  agentId,
+  addressedAgentIds,
+  elementReference,
+  agent,
+  userProfile,
+  directorState,
+  classroomContext,
+}: {
+  messages: UIMessage<ChatMessageMetadata>[];
+  agentId: string;
+  addressedAgentIds?: string[];
+  elementReference?: ElementReference;
+  agent?: AgentConfig;
+  userProfile?: { nickname?: string; bio?: string };
+  directorState?: DirectorState;
+  classroomContext?: ClassroomContext;
+}): ChatRequestTemplate {
+  const agentConfig = toTextOnlyAgentConfig(agent);
+  return {
+    messages,
+    elementReference,
+    config: {
+      agentIds: [agentId],
+      ...(addressedAgentIds?.length ? { addressedAgentIds } : {}),
+      ...(classroomContext ? { classroomContext } : {}),
+      sessionType: 'qa',
+      ...(agentConfig ? { agentConfigs: [agentConfig] } : {}),
+      piEnableWhiteboardTools: false,
+      asideToLecture: true,
+    },
+    userProfile,
+    directorState,
+  };
 }
 
 /**
@@ -214,7 +299,10 @@ export function shouldAwaitPresentationAction(actionName: string): boolean {
 type LectureVisualAction = Extract<Action, { type: 'spotlight' | 'laser' | 'discussion' }>;
 
 /** Persist params for lecture action badges. Omit optional members JSON would drop as undefined. */
-export function lectureActionPersistParams(action: LectureVisualAction): Record<string, unknown> {
+export function lectureActionPersistParams(
+  action: LectureVisualAction,
+  moment: { agentId?: string; outcome?: DiscussionOutcome } = {},
+): Record<string, unknown> {
   if (action.type === 'spotlight') {
     return {
       elementId: action.elementId,
@@ -224,9 +312,21 @@ export function lectureActionPersistParams(action: LectureVisualAction): Record<
   if (action.type === 'laser') {
     return { elementId: action.elementId };
   }
+  return { ...lectureMomentBadgeParams(action, moment) };
+}
+
+/** A lecture moment's badge: the moment, its opener and (once known) its outcome */
+export function lectureMomentBadgeParams(
+  action: Extract<Action, { type: 'discussion' }>,
+  moment: { agentId?: string; outcome?: DiscussionOutcome } = {},
+): LectureDiscussionBadgeParams {
+  const agentId = moment.agentId ?? action.agentId;
   return {
     topic: action.topic,
     ...(action.prompt === undefined ? {} : { prompt: action.prompt }),
+    ...(action.id ? { discussionActionId: action.id } : {}),
+    ...(agentId ? { agentId } : {}),
+    ...(moment.outcome ? { outcome: moment.outcome } : {}),
   };
 }
 
@@ -250,7 +350,7 @@ type StatelessStreamConsumerFactory = (
   controller: AbortController,
   sessionType: SessionType,
 ) => {
-  onEvent: (event: StatelessEvent) => void;
+  onEvent: (event: StatelessEvent) => void | Promise<void>;
   onIterationEnd: () => Promise<{
     directorState: DirectorState | undefined;
     totalAgents: number;
@@ -284,9 +384,13 @@ function isLiveSessionType(session: Pick<ChatSession, 'type'>): boolean {
   return session.type === 'qa' || session.type === 'discussion';
 }
 
-export function isOpenLiveSession(session: Pick<ChatSession, 'type' | 'status'>): boolean {
+export function isOpenLiveSession(
+  session: Pick<ChatSession, 'type' | 'status'> & Partial<Pick<ChatSession, 'config'>>,
+): boolean {
   return (
-    isLiveSessionType(session) && (session.status === 'active' || session.status === 'soft-closing')
+    !session.config?.aside &&
+    isLiveSessionType(session) &&
+    (session.status === 'active' || session.status === 'soft-closing')
   );
 }
 
@@ -398,6 +502,10 @@ export async function runPiSingleRequest(
   onResponseAccepted?: (response: Response) => void,
 ): Promise<void> {
   const consumer = createConsumer(sessionId, controller, sessionType);
+  const endWithError = (message: string) => {
+    clearLiveSessionAfterError(sessionId, message);
+    onStopSessionRef.current?.({ sessionId, source: 'error' });
+  };
   // Every send re-samples the current Scene, including a follow-up with no reference.
   const interactiveState = await sampleInteractiveState(
     requestTemplate.storeState,
@@ -428,6 +536,11 @@ export async function runPiSingleRequest(
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => null);
+    const provider = providerFailureText({ ...errorBody, message: errorBody?.error });
+    if (provider) {
+      endWithError(translateFailureText(provider, t));
+      return;
+    }
     if (
       reference?.kind === 'whiteboard_element' &&
       errorBody?.reason === 'whiteboard_reference_changed'
@@ -452,7 +565,8 @@ export async function runPiSingleRequest(
   let sseBuffer = '';
   let sawDoneEvent = false;
   let sawAgentOutput = false;
-  let failedWithoutOutput = false;
+  let presentation: Promise<void> | undefined;
+  let presentationFailure: { error: unknown } | undefined;
 
   for (;;) {
     const { done, value } = await reader.read();
@@ -466,27 +580,48 @@ export async function runPiSingleRequest(
       const dataLine = part.split('\n').find((line) => line.startsWith('data: '));
       if (!dataLine) continue;
       const event = JSON.parse(dataLine.slice(6)) as StatelessEvent;
-      if (failedWithoutOutput) continue;
-      // A server-side failure (e.g. the Director's own provider) before any
-      // classroom output gets the same fixed notice as a turn with no response,
-      // instead of the raw error. Errors after visible output keep the old path.
-      if (event.type === 'error' && !sawAgentOutput) {
-        log.error('[ChatArea] Pi stream error before classroom output:', event.data.message);
-        failedWithoutOutput = true;
+      // Handle an error immediately, even while a drawing is loading.
+      if (event.type === 'error') {
+        const provider = providerFailureText(event.data);
+        const guidance = provider && translateFailureText(provider, t);
+        if (!sawAgentOutput) {
+          endWithError(guidance ?? t('chat.error.teacherNoResponse'));
+          void reader.cancel().catch(() => {});
+          return;
+        }
+        consumer.onEvent(
+          guidance ? { ...event, data: { ...event.data, message: guidance } } : event,
+        );
         continue;
       }
       if (isVisibleAgentOutput(event)) sawAgentOutput = true;
       if (event.type === 'done') sawDoneEvent = true;
-      consumer.onEvent(event);
+
+      // The Native child waits for visibility replies. Keep reading and answer
+      // these queries even while a previous drawing is being loaded.
+      if (event.type === 'whiteboard' && event.data.kind === 'visibility_query') {
+        consumer.onEvent(event);
+        continue;
+      }
+
+      const pending = presentation
+        ? presentation.then(() => {
+            if (!controller.signal.aborted && !presentationFailure) return consumer.onEvent(event);
+          })
+        : consumer.onEvent(event);
+      if (pending) {
+        presentation = pending.catch((error: unknown) => {
+          if (controller.signal.aborted) return;
+          presentationFailure = { error };
+          void reader.cancel().catch(() => {});
+        });
+      }
     }
   }
 
+  if (presentation) await presentation;
   if (controller.signal.aborted) return;
-  if (failedWithoutOutput) {
-    clearLiveSessionAfterError(sessionId, t('chat.error.teacherNoResponse'));
-    onStopSessionRef.current?.({ sessionId, source: 'error' });
-    return;
-  }
+  if (presentationFailure) throw presentationFailure.error;
 
   const doneData = sawDoneEvent ? await consumer.onIterationEnd() : null;
 
@@ -494,8 +629,7 @@ export async function runPiSingleRequest(
 
   const outcome = getPiSingleRequestOutcome(doneData);
   if (outcome.type === 'error') {
-    clearLiveSessionAfterError(sessionId, t(outcome.messageKey));
-    onStopSessionRef.current?.({ sessionId, source: 'error' });
+    endWithError(t(outcome.messageKey));
     return;
   }
   // Partial answer after a failed or empty teacher/assistant call: keep the
@@ -548,61 +682,100 @@ export async function respondToWhiteboardVisibilityQuery(
   }
 }
 
+/**
+ * Apply a Native whiteboard event. Returns true when it was a whiteboard action
+ * that took effect (a committed change, or the board opened or closed), which
+ * ends the speech segment before it. A projection returns a promise for the
+ * drawing required by subsequent speech. A visibility query only reads.
+ */
 export function consumePiWhiteboardEvent(
   data: Extract<StatelessEvent, { type: 'whiteboard' }>['data'],
   signal: AbortSignal,
-): void {
-  if (signal.aborted || useStageStore.getState().stage?.id !== data.stageId) return;
+): boolean | Promise<boolean> {
+  if (signal.aborted || useStageStore.getState().stage?.id !== data.stageId) return false;
   if (data.kind === 'visibility_query') {
     void respondToWhiteboardVisibilityQuery(data, signal).catch((error) => {
       if (!signal.aborted) log.warn('Whiteboard visibility response failed', error);
     });
-    return;
+    return false;
   }
   if (data.kind === 'projection') {
-    void refreshWhiteboardRuntimeProjection(data.stageId, data.lastSeq);
-    return;
+    return waitForPiWhiteboardProjection(data.stageId, data.lastSeq, signal);
   }
   const canvas = useCanvasStore.getState();
-  if (canvas.whiteboardManualVisibilityRevision !== data.manualVisibilityRevision) return;
-  canvas.setWhiteboardOpen(data.kind === 'open');
+  if (canvas.whiteboardManualVisibilityRevision !== data.manualVisibilityRevision) return false;
+  const open = data.kind === 'open';
+  // Opening an open board (or closing a closed one) changes nothing on screen.
+  if (canvas.whiteboardOpen === open) return false;
+  canvas.setWhiteboardOpen(open);
+  return true;
+}
+
+async function waitForPiWhiteboardProjection(
+  stageId: string,
+  lastSeq: number,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const hasProjection = () => {
+    const projection = useCanvasStore.getState().runtimeWhiteboardProjection;
+    return projection?.stageId === stageId && (projection.lastSeq ?? -1) >= lastSeq;
+  };
+  const refresh = () =>
+    withAbort(refreshWhiteboardRuntimeProjection(stageId, lastSeq, signal), signal);
+
+  if (hasProjection() || (await refresh()) || hasProjection()) return true;
+  if (signal.aborted || useStageStore.getState().stage?.id !== stageId) return false;
+  // Opening the board can start a newer background refresh and supersede ours.
+  return (await refresh()) || hasProjection();
 }
 
 export function useChatSessions(options: UseChatSessionsOptions = {}) {
+  const classroomContextRef = useRef(options.classroomContext);
   const onLiveSpeechRef = useRef(options.onLiveSpeech);
   const onSpeechProgressRef = useRef(options.onSpeechProgress);
   const onThinkingRef = useRef(options.onThinking);
   const onCueUserRef = useRef(options.onCueUser);
   const onActiveBubbleRef = useRef(options.onActiveBubble);
   const onLiveSessionErrorRef = useRef(options.onLiveSessionError);
+  const onLiveSessionStoppingRef = useRef(options.onLiveSessionStopping);
   const onSoftCloseSessionRef = useRef(options.onSoftCloseSession);
   const onStopSessionRef = useRef(options.onStopSession);
   const onSegmentSealedRef = useRef(options.onSegmentSealed);
   const shouldHoldAfterRevealRef = useRef(options.shouldHoldAfterReveal);
+  const onAsideLiveSpeechRef = useRef(options.onAsideLiveSpeech);
+  const onAsideThinkingRef = useRef(options.onAsideThinking);
   useEffect(() => {
+    classroomContextRef.current = options.classroomContext;
     onLiveSpeechRef.current = options.onLiveSpeech;
     onSpeechProgressRef.current = options.onSpeechProgress;
     onThinkingRef.current = options.onThinking;
     onCueUserRef.current = options.onCueUser;
     onActiveBubbleRef.current = options.onActiveBubble;
     onLiveSessionErrorRef.current = options.onLiveSessionError;
+    onLiveSessionStoppingRef.current = options.onLiveSessionStopping;
     onSoftCloseSessionRef.current = options.onSoftCloseSession;
     onStopSessionRef.current = options.onStopSession;
     onSegmentSealedRef.current = options.onSegmentSealed;
     shouldHoldAfterRevealRef.current = options.shouldHoldAfterReveal;
+    onAsideLiveSpeechRef.current = options.onAsideLiveSpeech;
+    onAsideThinkingRef.current = options.onAsideThinking;
   }, [
+    options.classroomContext,
     options.onLiveSpeech,
     options.onSpeechProgress,
     options.onThinking,
     options.onCueUser,
     options.onActiveBubble,
     options.onLiveSessionError,
+    options.onLiveSessionStopping,
     options.onSoftCloseSession,
     options.onStopSession,
     options.onSegmentSealed,
     options.shouldHoldAfterReveal,
+    options.onAsideLiveSpeech,
+    options.onAsideThinking,
   ]);
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   // Track current stageId for data isolation
   const stageId = useStageStore((s) => s.stage?.id);
@@ -616,8 +789,11 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
     return normalizeStoredSessionsForRestore(stored);
   });
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const [expandedSessionIds, setExpandedSessionIds] = useState<Set<string>>(new Set());
   const [isStreaming, setIsStreaming] = useState(false);
+  const [asideSessionId, setAsideSessionId] = useState<string | null>(null);
+  const [isAsideStreaming, setIsAsideStreaming] = useState(false);
+  const asideSessionIdRef = useRef<string | null>(null);
+  const asideAbortRef = useRef<AbortController | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const streamingSessionIdRef = useRef<string | null>(null);
   const softCloseRegistrationsRef = useRef<Map<string, SoftCloseRegistration>>(new Map());
@@ -641,6 +817,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
     sessionClosed?: boolean;
     endReason?: string;
   } | null>(null);
+  const asideDoneDataRef = useRef<typeof loopDoneDataRef.current>(null);
 
   // Reload sessions when stage changes (course switch)
   // This synchronous setState is intentional: it resets derived state from
@@ -655,7 +832,11 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
     const stored = useStageStore.getState().chats;
     setSessions(normalizeStoredSessionsForRestore(stored));
     setActiveSessionId(null);
-    setExpandedSessionIds(new Set());
+    asideAbortRef.current?.abort();
+    asideAbortRef.current = null;
+    asideSessionIdRef.current = null;
+    setAsideSessionId(null);
+    setIsAsideStreaming(false);
     previousLiveSessionRef.current = undefined;
     piSessionBoundariesRef.current.clear();
   }, [stageId]);
@@ -718,6 +899,8 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
         abortControllerRef.current.abort();
         abortControllerRef.current = null;
       }
+      asideAbortRef.current?.abort();
+      asideAbortRef.current = null;
       softCloseRegistrations.forEach(({ timer }) => clearTimeout(timer));
       softCloseRegistrations.clear();
       softCloseLifecycle.clear();
@@ -877,6 +1060,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
 
   const clearLiveSessionAfterError = useCallback(
     (sessionId: string, message: string) => {
+      toast.error(message);
       const now = Date.now();
       const errorMessageId = `error-${now}`;
       const session = sessionsRef.current.find((candidate) => candidate.id === sessionId);
@@ -935,30 +1119,57 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
     [retireActiveLiveRequest],
   );
 
+  const clearAsideAfterError = useCallback((sessionId: string, message: string) => {
+    const now = Date.now();
+    if (asideSessionIdRef.current === sessionId) {
+      asideAbortRef.current = null;
+      asideSessionIdRef.current = null;
+      setAsideSessionId(null);
+      setIsAsideStreaming(false);
+    }
+    void retireLiveRequestResources(null, sessionId, buffersRef.current);
+    setSessions((prev) =>
+      prev.map((s) =>
+        s.id === sessionId
+          ? {
+              ...s,
+              status: 'error' as SessionStatus,
+              updatedAt: nextChatUpdatedAt(s, now),
+              messages: [
+                ...s.messages,
+                {
+                  id: `error-${now}`,
+                  role: 'assistant' as const,
+                  parts: [{ type: 'text', text: message }],
+                  metadata: {
+                    senderName: 'System',
+                    originalRole: 'agent' as const,
+                    createdAt: now,
+                  },
+                },
+              ],
+            }
+          : s,
+      ),
+    );
+    onAsideThinkingRef.current?.(null);
+    onAsideLiveSpeechRef.current?.(null, null);
+  }, []);
+
   // Tracks the single message ID per lecture session
   const lectureMessageIds = useRef<Map<string, string>>(new Map());
 
   // Tracks last action index per lecture session (avoids stale closure reads)
   const lectureLastActionIndexRef = useRef<Map<string, number>>(new Map());
 
-  const toggleSessionExpand = useCallback((sessionId: string) => {
-    setExpandedSessionIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(sessionId)) {
-        next.delete(sessionId);
-      } else {
-        next.add(sessionId);
-      }
-      return next;
-    });
-  }, []);
-
   /**
    * Create a StreamBuffer for a session and wire its callbacks to React state.
    * Returns the buffer instance (also stored in buffersRef).
    */
   const createBufferForSession = useCallback(
-    (sessionId: string, type?: SessionType): StreamBuffer => {
+    (sessionId: string, type?: SessionType, channel: 'main' | 'aside' = 'main'): StreamBuffer => {
+      const aside = channel === 'aside';
+      const doneDataRef = aside ? asideDoneDataRef : loopDoneDataRef;
       // Dispose previous buffer if any
       // Shutdown (not dispose) — avoids stale onLiveSpeech(null,null) callback
       const prev = buffersRef.current.get(sessionId);
@@ -996,7 +1207,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
                   : s,
               ),
             );
-            onActiveBubbleRef.current?.(data.messageId);
+            if (!aside) onActiveBubbleRef.current?.(data.messageId);
           },
 
           onAgentEnd() {
@@ -1055,6 +1266,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
           },
 
           async onActionReady(messageId: string, data: ActionItem, signal: AbortSignal) {
+            if (aside) return;
             const actionPart = {
               type: `action-${data.actionName}`,
               actionId: data.actionId,
@@ -1100,29 +1312,36 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
             // Lecture sessions: roundtable text is managed by PlaybackEngine → setLectureSpeech
             // in stage.tsx. Buffer only drives chat area pacing for lectures.
             if (type === 'lecture') return;
+            if (aside) {
+              onAsideLiveSpeechRef.current?.(text, agentId);
+              return;
+            }
             onLiveSpeechRef.current?.(text, agentId);
           },
 
           onSpeechProgress(ratio: number | null) {
-            onSpeechProgressRef.current?.(ratio);
+            if (!aside) onSpeechProgressRef.current?.(ratio);
           },
 
           onThinking(data: { stage: string; agentId?: string } | null) {
-            onThinkingRef.current?.(data);
+            if (aside) onAsideThinkingRef.current?.(data);
+            else onThinkingRef.current?.(data);
           },
 
           onCueUser(fromAgentId?: string, prompt?: string, options?: string[]) {
             // Track cue_user for agent loop
-            if (loopDoneDataRef.current) {
-              loopDoneDataRef.current.cueUserReceived = true;
+            if (doneDataRef.current) {
+              doneDataRef.current.cueUserReceived = true;
             } else {
-              loopDoneDataRef.current = {
+              doneDataRef.current = {
                 totalAgents: 0,
                 cueUserReceived: true,
               };
             }
-            if (options) onCueUserRef.current?.(fromAgentId, prompt, options);
-            else onCueUserRef.current?.(fromAgentId, prompt);
+            if (!aside) {
+              if (options) onCueUserRef.current?.(fromAgentId, prompt, options);
+              else onCueUserRef.current?.(fromAgentId, prompt);
+            }
           },
 
           onDone(data: {
@@ -1136,13 +1355,13 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
             directorState?: DirectorState;
           }) {
             // Store done data for agent loop consumption
-            loopDoneDataRef.current = {
+            doneDataRef.current = {
               directorState: data.directorState,
               totalAgents: data.totalAgents,
               agentHadContent: doneHadAgentContent(data),
               teachingAgentFailedOrEmpty: data.teachingAgentFailedOrEmpty,
               cueUserReceived:
-                data.cueUserReceived ?? loopDoneDataRef.current?.cueUserReceived ?? false,
+                data.cueUserReceived ?? doneDataRef.current?.cueUserReceived ?? false,
               sessionClosed: data.sessionClosed,
               endReason: data.endReason,
             };
@@ -1160,11 +1379,12 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
             fullText: string,
             agentId: string | null,
           ) {
-            onSegmentSealedRef.current?.(messageId, partId, fullText, agentId);
+            if (!aside) onSegmentSealedRef.current?.(messageId, partId, fullText, agentId);
           },
 
-          shouldHoldAfterReveal() {
-            return shouldHoldAfterRevealRef.current?.() ?? (false as const);
+          shouldHoldAfterReveal(messageId, partId) {
+            if (aside) return false as const;
+            return shouldHoldAfterRevealRef.current?.(messageId, partId) ?? (false as const);
           },
         },
         pacingOptions,
@@ -1175,7 +1395,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
 
       // Inherit paused intent for discussion/QA sessions so new-turn buffers
       // don't start revealing text while the user has paused reading.
-      if (type !== 'lecture' && livePausedRef.current) {
+      if (type !== 'lecture' && !aside && livePausedRef.current) {
         buffer.pause();
       }
 
@@ -1185,17 +1405,34 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
   );
 
   const createStatelessStreamConsumer = useCallback(
-    (sessionId: string, controller: AbortController, sessionType: SessionType) => {
+    (
+      sessionId: string,
+      controller: AbortController,
+      sessionType: SessionType,
+      channel: 'main' | 'aside' = 'main',
+    ) => {
+      const aside = channel === 'aside';
       let currentBuffer: StreamBuffer | null = null;
       let currentMessageId: string | null = null;
 
       const onEvent = (event: StatelessEvent) => {
         if (event.type === 'whiteboard') {
-          consumePiWhiteboardEvent(event.data, controller.signal);
-          return;
+          if (aside) return;
+          // A whiteboard action ends the text before it, as an action item does,
+          // so that text goes to speech synthesis without waiting for the turn.
+          const effect = consumePiWhiteboardEvent(event.data, controller.signal);
+          if (!effect) return;
+          currentBuffer?.sealSegment();
+          if (effect === true) return;
+          return effect.then((applied) => {
+            if (!applied && !controller.signal.aborted) {
+              throw new Error(t('chat.error.streamInterrupted'));
+            }
+          });
         }
+        if (aside && event.type === 'action') return;
         if (!currentBuffer) {
-          currentBuffer = createBufferForSession(sessionId, sessionType);
+          currentBuffer = createBufferForSession(sessionId, sessionType, channel);
         }
 
         switch (event.type) {
@@ -1264,8 +1501,8 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
 
         currentBuffer = null;
 
-        const doneData = loopDoneDataRef.current;
-        loopDoneDataRef.current = null;
+        const doneData = (aside ? asideDoneDataRef : loopDoneDataRef).current;
+        (aside ? asideDoneDataRef : loopDoneDataRef).current = null;
 
         if (!doneData) return null;
         return {
@@ -1281,7 +1518,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
 
       return { onEvent, onIterationEnd };
     },
-    [createBufferForSession],
+    [createBufferForSession, t],
   );
 
   /**
@@ -1296,6 +1533,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
       controller: AbortController,
       sessionType: SessionType,
       onElementReferenceResponseAccepted?: (response: Response) => void,
+      channel: 'main' | 'aside' = 'main',
     ): Promise<void> => {
       // Attach full configs for generated (non-default) agents so the server can use them.
       // The server-side registry only has default agents; generated agents exist only client-side.
@@ -1310,23 +1548,70 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
 
       // The single request needs a fresh store snapshot built here —
       // /api/chat/pi rejects bodies without storeState.
-      const storeState = await buildFreshAgentLoopStoreState();
+      const stageAtSend = useStageStore.getState();
+      const [freshState, quizMisses] = await Promise.all([
+        buildFreshAgentLoopStoreState(),
+        loadQuizMisses(stageAtSend.scenes),
+      ]);
+      if (controller.signal.aborted || stageAtSend.stage?.id !== useStageStore.getState().stage?.id)
+        return;
+      const lecture = classroomContextRef.current?.lecture;
+      const storeState =
+        lecture?.sceneId &&
+        lecture.sceneId === freshState.currentSceneId &&
+        typeof lecture.actionIndex === 'number'
+          ? {
+              ...freshState,
+              lectureProgress: { sceneId: lecture.sceneId, actionIndex: lecture.actionIndex },
+            }
+          : freshState;
+      const roomSessions = withRequestMessages(sessionsRef.current, {
+        sessionId,
+        type: sessionType,
+        sceneId: currentSceneIdRef.current ?? undefined,
+        messages: requestTemplate.messages,
+      });
+      requestTemplate.config = {
+        ...requestTemplate.config,
+        classMemory: buildClassMemory({
+          sessions: roomSessions,
+          excludeSessionId: sessionId,
+          agentIds:
+            classroomContextRef.current?.roster.map((a) => a.id) ?? requestTemplate.config.agentIds,
+          sceneIds: new Set(stageAtSend.scenes.map((scene) => scene.id)),
+          quizMisses,
+        }),
+        classPresence: buildClassPresence({
+          sessions: roomSessions,
+          agentIds: requestTemplate.config.agentIds,
+        }),
+      };
       const firstRequestContext = getFirstPiRequestContext(sessionId);
       const piRequestTemplate = firstRequestContext
-        ? { ...requestTemplate, storeState, piSessionBoundary: firstRequestContext }
-        : { ...requestTemplate, storeState };
+        ? {
+            ...requestTemplate,
+            uiLocale: locale,
+            storeState,
+            piSessionBoundary: firstRequestContext,
+          }
+        : { ...requestTemplate, uiLocale: locale, storeState };
       // Web search is the workspace's webSearch slot, resolved on the server.
+      const aside = channel === 'aside';
+      const streamConsumer = aside
+        ? (id: string, abort: AbortController, type: SessionType) =>
+            createStatelessStreamConsumer(id, abort, type, 'aside')
+        : createStatelessStreamConsumer;
       await runPiSingleRequest(
         sessionId,
         withPiInclassWhiteboardTools(piRequestTemplate),
         controller,
         sessionType,
-        createStatelessStreamConsumer,
-        clearLiveSessionAfterError,
-        enterSoftClosing,
-        markSessionCompleted,
+        streamConsumer,
+        aside ? clearAsideAfterError : clearLiveSessionAfterError,
+        aside ? () => {} : enterSoftClosing,
+        aside ? () => {} : markSessionCompleted,
         storeDirectorState,
-        onStopSessionRef,
+        aside ? { current: undefined } : onStopSessionRef,
         t,
         firstRequestContext || onElementReferenceResponseAccepted
           ? (response) => {
@@ -1344,11 +1629,13 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
     },
     [
       clearLiveSessionAfterError,
+      clearAsideAfterError,
       createStatelessStreamConsumer,
       enterSoftClosing,
       markSessionCompleted,
       storeDirectorState,
       t,
+      locale,
       getFirstPiRequestContext,
     ],
   );
@@ -1381,12 +1668,161 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
 
       setSessions((prev) => [...prev, newSession]);
       setActiveSessionId(sessionId);
-      setExpandedSessionIds((prev) => new Set([...prev, sessionId]));
 
       log.info(`[ChatArea] Created session: ${sessionId} (${type})`);
       return sessionId;
     },
     [registerFirstPiRequest],
+  );
+
+  const endAsideSession = useCallback(async (): Promise<void> => {
+    const sessionId = asideSessionIdRef.current;
+    const controller = asideAbortRef.current;
+    asideAbortRef.current = null;
+    asideSessionIdRef.current = null;
+    setAsideSessionId(null);
+    setIsAsideStreaming(false);
+    if (!sessionId) {
+      controller?.abort();
+      return;
+    }
+    await retireLiveRequestResources(controller, sessionId, buffersRef.current);
+    setSessions((prev) =>
+      prev.map((session) =>
+        session.id === sessionId
+          ? {
+              ...session,
+              status: 'completed' as SessionStatus,
+              updatedAt: nextChatUpdatedAt(session),
+            }
+          : session,
+      ),
+    );
+    onAsideThinkingRef.current?.(null);
+    onAsideLiveSpeechRef.current?.(null, null);
+  }, []);
+
+  const sendAsideMessage = useCallback(
+    async (content: string, options: AsideMessageSendOptions): Promise<void> => {
+      const text = content.trim();
+      if (!text) return;
+      if (!classroomChatUsable(await loadModelCapabilities())) {
+        toast.error(t('settings.modelNotConfigured'));
+        return;
+      }
+
+      const priorSession = sessionsRef.current.find((s) => s.id === asideSessionIdRef.current);
+      if (priorSession && priorSession.config?.defaultAgentId !== options.agentId) {
+        await endAsideSession();
+      }
+      const previous = asideAbortRef.current;
+      if (previous) {
+        previous.abort();
+        await retireLiveRequestResources(previous, asideSessionIdRef.current, buffersRef.current);
+      }
+
+      const now = Date.now();
+      const userMessage: UIMessage<ChatMessageMetadata> = {
+        id: `user-${now}`,
+        role: 'user',
+        parts: [{ type: 'text', text }],
+        metadata: {
+          senderName: t('common.you'),
+          senderAvatar: USER_AVATAR,
+          originalRole: 'user',
+          ...(options.inputSource ? { inputSource: options.inputSource } : {}),
+          ...(options.transcriptionCallIds?.length
+            ? { transcriptionCallIds: [...options.transcriptionCallIds] }
+            : {}),
+          createdAt: now,
+        },
+      };
+      const existingId = asideSessionIdRef.current;
+      const existing = existingId
+        ? sessionsRef.current.find(
+            (session) => session.id === existingId && isAsideSession(session),
+          )
+        : undefined;
+      const sessionId = existing?.id ?? `session-${now}-${Math.random().toString(36).slice(2)}`;
+      const messages = existing ? [...existing.messages, userMessage] : [userMessage];
+
+      if (existing) {
+        setSessions((prev) =>
+          prev.map((session) =>
+            session.id === sessionId
+              ? {
+                  ...session,
+                  status: 'active' as SessionStatus,
+                  messages,
+                  updatedAt: nextChatUpdatedAt(session, now),
+                }
+              : session,
+          ),
+        );
+      } else {
+        const newSession: ChatSession = {
+          id: sessionId,
+          type: 'qa',
+          title: t('chat.badge.aside'),
+          status: 'active',
+          messages,
+          config: { agentIds: [options.agentId], defaultAgentId: options.agentId, aside: true },
+          toolCalls: [],
+          pendingToolCalls: [],
+          sceneId: currentSceneIdRef.current ?? undefined,
+          createdAt: now,
+          updatedAt: now,
+        };
+        setSessions((prev) => [...prev, newSession]);
+        asideSessionIdRef.current = sessionId;
+        setAsideSessionId(sessionId);
+      }
+
+      const controller = new AbortController();
+      asideAbortRef.current = controller;
+      setIsAsideStreaming(true);
+      try {
+        const profile = useUserProfileStore.getState();
+        await runAgentLoopFn(
+          sessionId,
+          buildAsideRequestTemplate({
+            messages,
+            agentId: options.agentId,
+            elementReference: options.elementReference,
+            addressedAgentIds: options.addressedAgentIds,
+            classroomContext: classroomContextRef.current,
+            agent: useAgentRegistry.getState().getAgent(options.agentId),
+            userProfile: {
+              nickname: profile.nickname || undefined,
+              bio: profile.bio || undefined,
+            },
+            directorState: existing?.directorState,
+          }),
+          controller,
+          'qa',
+          options.onResponseAccepted,
+          'aside',
+        );
+      } catch (error) {
+        if (
+          controller.signal.aborted ||
+          (error instanceof DOMException && error.name === 'AbortError')
+        ) {
+          return;
+        }
+        log.error('[ChatArea] Aside error:', error);
+        clearAsideAfterError(
+          sessionId,
+          `Error: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      } finally {
+        if (asideAbortRef.current === controller) {
+          asideAbortRef.current = null;
+          setIsAsideStreaming(false);
+        }
+      }
+    },
+    [clearAsideAfterError, endAsideSession, runAgentLoopFn, t],
   );
 
   /**
@@ -1405,6 +1841,14 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
       const wasStreaming = !!(
         abortControllerRef.current && streamingSessionIdRef.current === sessionId
       );
+      if (
+        isLiveSession &&
+        (options.source === 'manual_stop' ||
+          options.source === 'soft_close_confirmed' ||
+          options.source === 'scene_switch')
+      ) {
+        onLiveSessionStoppingRef.current?.(options.source);
+      }
 
       // Retire presentation work before callers start another session. An action
       // already inside ActionEngine cannot be cancelled, so wait for it to settle.
@@ -1539,11 +1983,12 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
   const endActiveSession = useCallback(
     async (options: EndSessionOptions = {}): Promise<void> => {
       const active = sessionsRef.current.find(isOpenLiveSession);
-      if (active) {
-        await endSession(active.id, options);
-      }
+      await Promise.all([
+        active ? endSession(active.id, options) : undefined,
+        asideSessionIdRef.current ? endAsideSession() : undefined,
+      ]);
     },
-    [endSession],
+    [endAsideSession, endSession],
   );
 
   /**
@@ -1763,7 +2208,10 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
       // A completed session should NOT be reused — start a fresh one instead.
       const activeSession = sessionsRef.current.find((s) => s.id === sessionId);
       const needNewSession =
-        !sessionId || activeSession?.type === 'lecture' || activeSession?.status === 'completed';
+        !sessionId ||
+        activeSession?.type === 'lecture' ||
+        activeSession?.config?.aside === true ||
+        activeSession?.status === 'completed';
 
       if (needNewSession) {
         // End all active QA/Discussion sessions before creating new one
@@ -1797,6 +2245,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
       const settingsState = useSettingsStore.getState();
       const agentIds: string[] =
         settingsState.selectedAgentIds?.length > 0 ? settingsState.selectedAgentIds : ['default-1'];
+      const classroomContext = classroomContextRef.current;
 
       const userMessage: UIMessage<ChatMessageMetadata> = {
         id: userMessageId,
@@ -1807,6 +2256,10 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
           senderAvatar: USER_AVATAR,
           originalRole: 'user',
           createdAt: now,
+          ...(options.inputSource ? { inputSource: options.inputSource } : {}),
+          ...(options.transcriptionCallIds?.length
+            ? { transcriptionCallIds: [...options.transcriptionCallIds] }
+            : {}),
         },
       };
 
@@ -1833,6 +2286,10 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
             messages: [userMessage],
             config: {
               agentIds,
+              ...(options.addressedAgentIds?.length
+                ? { addressedAgentIds: options.addressedAgentIds }
+                : {}),
+              ...(classroomContext ? { classroomContext } : {}),
               defaultAgentId: agentIds[0],
             },
             toolCalls: [],
@@ -1858,6 +2315,18 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
             messages: sessionMessages,
             config: {
               agentIds,
+              ...(options.addressedAgentIds?.length
+                ? { addressedAgentIds: options.addressedAgentIds }
+                : {}),
+              ...(classroomContext ? { classroomContext } : {}),
+              ...(sessionType === 'discussion' && existingSession
+                ? {
+                    discussionTopic: existingSession.title,
+                    momentKind: existingSession.config?.momentKind,
+                    learnerStance: existingSession.config?.learnerStance,
+                    triggerAgentId: existingSession.config?.triggerAgentId,
+                  }
+                : {}),
               sessionType,
             },
             userProfile: {
@@ -1921,6 +2390,7 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
         return;
       }
 
+      await endAsideSession();
       // Auto-end previous active QA/Discussion sessions to ensure only one is active
       const activeQAOrDiscussion = sessionsRef.current.filter(isOpenLiveSession);
       for (const session of activeQAOrDiscussion) {
@@ -1952,6 +2422,8 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
         messages: [],
         config: {
           agentIds,
+          momentKind: request.momentKind,
+          learnerStance: request.learnerStance,
           triggerAgentId: agentId,
         },
         toolCalls: [],
@@ -1963,7 +2435,6 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
 
       setSessions((prev) => [...prev, newSession]);
       setActiveSessionId(sessionId);
-      setExpandedSessionIds((prev) => new Set([...prev, sessionId]));
 
       const controller = new AbortController();
       abortControllerRef.current = controller;
@@ -1980,9 +2451,18 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
             config: {
               agentIds,
               sessionType: 'discussion',
+              momentKind: request.momentKind,
+              learnerStance: request.learnerStance,
               discussionTopic: request.topic,
               discussionPrompt: request.prompt,
               triggerAgentId: agentId,
+              ...(classroomContextRef.current
+                ? {
+                    classroomContext: {
+                      ...classroomContextRef.current,
+                    },
+                  }
+                : {}),
             },
             userProfile: {
               nickname: userProfileState.nickname || undefined,
@@ -2013,8 +2493,14 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
         }
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- t is stable from i18n context
-    [clearLiveSessionAfterError, endSession, registerFirstPiRequest, runAgentLoopFn],
+    [
+      clearLiveSessionAfterError,
+      endAsideSession,
+      endSession,
+      registerFirstPiRequest,
+      runAgentLoopFn,
+      t,
+    ],
   );
 
   /**
@@ -2058,7 +2544,6 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
           }
         }
         setActiveSessionId(existing.id);
-        setExpandedSessionIds((prev) => new Set([...prev, existing.id]));
         return existing.id;
       }
 
@@ -2106,7 +2591,6 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
 
       setSessions((prev) => [...prev, newSession]);
       setActiveSessionId(sessionId);
-      setExpandedSessionIds((prev) => new Set([...prev, sessionId]));
 
       log.info(`[ChatArea] Created lecture session: ${sessionId} for scene ${sceneId}`);
       return sessionId;
@@ -2165,6 +2649,47 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
     [createBufferForSession],
   );
 
+  const recordLectureMoment = useCallback(
+    (
+      sceneId: string,
+      action: Extract<Action, { type: 'discussion' }>,
+      moment: { agentId?: string; outcome: DiscussionOutcome },
+    ) => {
+      if (!action.id) return;
+      const badge = {
+        ...lectureMomentBadgeParams(action, moment),
+        discussionActionId: action.id,
+      };
+      const now = Date.now();
+      // Looked up in the updater: a lecture session created a moment ago is
+      // already there, even before the session list re-renders
+      setSessions((prev) => {
+        const lectures = prev.filter(
+          (s) => s.type === 'lecture' && s.sceneId === sceneId && s.messages.length > 0,
+        );
+        const target =
+          lectures.find((s) => lectureMessageIds.current.has(s.id)) ??
+          [...lectures].sort((a, b) => b.createdAt - a.createdAt)[0];
+        if (!target) return prev;
+        const messageId = lectureMessageIds.current.get(target.id) ?? target.messages[0].id;
+        return prev.map((s) =>
+          s.id === target.id
+            ? {
+                ...s,
+                messages: s.messages.map((m) =>
+                  m.id === messageId
+                    ? { ...m, parts: upsertLectureMomentBadge(m.parts, badge, now) }
+                    : m,
+                ),
+                updatedAt: nextChatUpdatedAt(s, now),
+              }
+            : s,
+        );
+      });
+    },
+    [],
+  );
+
   // Derive active session type for external consumers
   const activeSession = sessions.find((s) => s.id === activeSessionId);
   const activeSessionType = activeSession?.type ?? null;
@@ -2211,8 +2736,9 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
     sessions,
     activeSessionId,
     activeSessionType,
-    expandedSessionIds,
     isStreaming,
+    asideSessionId,
+    isAsideStreaming,
     createSession,
     endSession,
     endActiveSession,
@@ -2221,10 +2747,12 @@ export function useChatSessions(options: UseChatSessionsOptions = {}) {
     softPauseActiveSession,
     resumeActiveSession,
     sendMessage,
+    sendAsideMessage,
+    endAsideSession,
     startDiscussion,
     startLecture,
     addLectureMessage,
-    toggleSessionExpand,
+    recordLectureMoment,
     handleInterrupt,
     getLectureMessageId,
     pauseBuffer,

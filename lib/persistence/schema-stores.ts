@@ -3,7 +3,8 @@
  * storage package's PostgreSQL backends and this application's own tables.
  *
  * Several are provisioned lazily, by the feature that uses them (the agent
- * runtime's sessions, session materials and user skills, generation runs), so no single
+ * runtime's sessions, session materials and user skills, generation runs,
+ * render jobs), so no single
  * bootstrap call covers them all. This list is what the startup check verifies
  * against the database (./schema-boot-check.ts), and what the upgrade and
  * checksum tests enumerate; a new store belongs here.
@@ -15,9 +16,13 @@ import { AGENT_SESSION_MATERIAL_PG_MIGRATIONS } from '@openmaic/storage/material
 import type { SchemaMigrationSet } from '@openmaic/storage/pg-migrations';
 import { RUNTIME_PG_MIGRATIONS } from '@openmaic/storage/runtime/pg';
 import { USER_SKILL_PG_MIGRATIONS } from '@openmaic/storage/skill/pg';
+import { BILLING_PG_MIGRATIONS } from '@openmaic/storage/billing/pg';
 
 import { OWNER_AGENT_MIGRATIONS } from '@/lib/server/agents/store';
 
+import { ACCOUNT_AUTH_MIGRATIONS } from './account-auth';
+import { BILLING_STORE_MIGRATIONS } from './billing-store';
+import { CHATGPT_PLAN_MIGRATIONS } from './chatgpt-plan';
 import { GENERATION_RUN_MIGRATIONS } from './generation-runs';
 import { LEGACY_CLASSROOM_IMPORT_MIGRATIONS } from './legacy-classroom-imports';
 import { LEGACY_IMPORT_BINDING_MIGRATIONS } from './legacy-import-bindings';
@@ -26,11 +31,13 @@ import { OWNER_MERGE_MIGRATIONS } from './owner-merges';
 import { SANDBOX_ENVIRONMENT_MIGRATIONS } from './sandbox-environments';
 import { PBL_PROJECT_MIGRATIONS } from './pbl-projects';
 import { PBL_MIGRATIONS } from './pbl-studies';
+import { RENDER_JOB_MIGRATIONS } from './render-jobs';
 import { SESSION_MATERIAL_LINK_MIGRATIONS } from './session-material-links';
 import { STAGE_META_MIGRATIONS } from './stage-meta';
 import { WORKSPACE_MODEL_CONFIG_MIGRATIONS } from './workspace-model-config';
 
 export const APP_SCHEMA_STORES: readonly SchemaMigrationSet[] = [
+  ACCOUNT_AUTH_MIGRATIONS,
   RUNTIME_PG_MIGRATIONS,
   DOCUMENT_PG_MIGRATIONS,
   STAGE_META_MIGRATIONS,
@@ -49,4 +56,8 @@ export const APP_SCHEMA_STORES: readonly SchemaMigrationSet[] = [
   SANDBOX_ENVIRONMENT_MIGRATIONS,
   PBL_PROJECT_MIGRATIONS,
   PBL_MIGRATIONS,
+  RENDER_JOB_MIGRATIONS,
+  CHATGPT_PLAN_MIGRATIONS,
+  BILLING_STORE_MIGRATIONS,
+  BILLING_PG_MIGRATIONS,
 ];

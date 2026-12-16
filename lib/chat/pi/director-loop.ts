@@ -1,8 +1,25 @@
+import {
+  getPiCastingMode,
+  getPiMaxActionsPerAgent,
+  getPiMaxAgentTurns,
+  isAsideToLecture,
+} from './config';
+import {
+  buildCastingLog,
+  sumAssistantUsage,
+  type ChildTurnMeta,
+  type CastingTerminal,
+} from './casting-log';
+import { PI_PROMPT_CACHE_OPTIONS } from './prompt-cache';
+import { createLogger } from '@/lib/logger';
+import type { PiCastingMode, PiChildTurnStub } from '@/lib/types/chat';
 import type { WhiteboardPreview } from '@/lib/chat/pi/whiteboard-preview';
 import { convertToLlm, type AgentTool } from '@earendil-works/pi-agent-core';
 import type { LanguageModel } from 'ai';
 import { buildAgent } from '@/lib/agent/runtime/build-agent';
+import type { AgentLifecycleObserver, ToolEventObserver } from '@/lib/agent/runtime/tool-observer';
 import { createCallLlmStreamFn } from '@/lib/agent/runtime/stream-fn';
+import { providerActionRequired } from '@/lib/server/llm-error-response';
 import type { AgentConfig } from '@/lib/orchestration/registry/types';
 import type { AgentTurnSummary, WhiteboardActionRecord } from '@/lib/orchestration/types';
 import type { StatelessChatRequest, StatelessEvent } from '@/lib/types/chat';
@@ -22,9 +39,11 @@ import {
   type DirectorSceneEvidencePacket,
 } from './tools/read-scene';
 import type { NativeWebSearchConfig } from './tools/web-search';
+import type { ClassroomFetchUrlOptions } from '@/lib/server/agent-runtime/fetch-url';
 import type { WhiteboardRuntimeService } from '@/lib/whiteboard/runtime/store';
 import type { ResolvedElementReference } from './element-reference';
 
+const log = createLogger('PiDirector');
 function formatSceneEvidenceForDelegation(evidence: DirectorSceneEvidencePacket[]): string {
   return evidence.map((packet) => packet.content).join('\n\n');
 }
@@ -39,6 +58,9 @@ export async function runPiDirectorLoop(opts: {
   languageModel: LanguageModel;
   supportsToolImages?: boolean;
   whiteboardPreview?: WhiteboardPreview;
+  onToolEvent?: ToolEventObserver;
+  onLifecycleEvent?: AgentLifecycleObserver;
+  createRunId?: () => string;
   streamFnFactory?: PiStreamFnFactory;
   thinkingConfig: ThinkingConfig;
   maxOutputTokens?: number;
@@ -49,24 +71,51 @@ export async function runPiDirectorLoop(opts: {
   childRuntimeMode?: ChildRuntimeMode;
   enableNativeChildSpotlight?: boolean;
   nativeWebSearchConfig?: NativeWebSearchConfig;
+  nativeWebFetch?: ClassroomFetchUrlOptions;
   nativeWhiteboardService?: WhiteboardRuntimeService;
   nativeWhiteboardStageId?: string;
   nativeWhiteboardLearnerKey?: string;
   requestStartManualVisibilityRevision?: number;
+  /** Per-request Native delegation budget; Legacy retains its existing policy. */
+  maxNativeDelegations?: number;
+  castingMode?: PiCastingMode;
+  maxAgentTurns?: number;
+  maxActionsPerAgent?: number;
+  childTurnStub?: PiChildTurnStub;
 }): Promise<void> {
   const signal = AbortSignal.any([opts.signal, opts.abortSignal]);
   if (signal.aborted) return;
   const send = createAbortableSend(opts.send, signal);
+  const nativeDelegationBudget = opts.maxNativeDelegations ?? 8;
+  if (!Number.isSafeInteger(nativeDelegationBudget) || nativeDelegationBudget < 1) {
+    throw new Error('maxNativeDelegations must be a positive safe integer');
+  }
+  const castingMode = opts.castingMode ?? getPiCastingMode();
+  const asideToLecture = isAsideToLecture(opts.body);
+  const maxAgentTurns = asideToLecture
+    ? 1
+    : (opts.maxAgentTurns ??
+      (opts.childRuntimeMode === 'native'
+        ? nativeDelegationBudget
+        : getPiMaxAgentTurns(opts.body)));
+  const maxActionsPerAgent = opts.maxActionsPerAgent ?? getPiMaxActionsPerAgent(opts.body);
+  let terminal: CastingTerminal = 'none';
+  let cuePrompt = false;
+  let pendingTurnMeta: ChildTurnMeta | undefined;
+  const childTurnMetas: Array<ChildTurnMeta | undefined> = [];
   let totalAgents = 0;
   let totalActions = 0;
   let agentHadContent = false;
   // A teacher/assistant call failed or stayed empty. It only widens cue_user and
-  // drives a fixed client notice; it never stops the Director.
+  // drives a fixed client notice for an unclassified failure.
   let teachingAgentFailedOrEmpty = false;
   let userCued = false;
   let sessionClosed = false;
   let endReason: string | undefined;
   let directorToolCalls = 0;
+  let rejectedTerminalCalls = 0;
+  let lastRejectionAgentTurns = 0;
+  let rejectionLimitReached = false;
   const pendingSceneEvidence = new Map<string, DirectorSceneEvidencePacket>();
   // Request-scoped read-only evidence. `metadata` exists only when a component was
   // referenced; area state alone carries content without any element identity.
@@ -114,28 +163,48 @@ export async function runPiDirectorLoop(opts: {
   const hasVisibleAgentTurn = (): boolean =>
     piAgentResponses.some((summary) => summary.contentPreview.trim().length > 0);
   const hasAgentContent = (): boolean => piAgentResponses.some(hasSubstance);
+  /** The student who spoke this loop's last visible line, if a student did (never in an aside) */
+  const getStudentLastWord = (): AgentTurnSummary | undefined => {
+    if (asideToLecture) return undefined;
+    const lastVisible = piAgentResponses.findLast(
+      (summary) => summary.contentPreview.trim().length > 0,
+    );
+    if (!lastVisible) return undefined;
+    const agent = opts.agentConfigs.find((candidate) => candidate.id === lastVisible.agentId);
+    return agent?.role === 'student' ? lastVisible : undefined;
+  };
   const cueUser = async (
     data: Extract<StatelessEvent, { type: 'cue_user' }>['data'],
   ): Promise<boolean> => {
     if (userCued) return false;
     userCued = true;
+    terminal = 'cue_user';
+    cuePrompt = Boolean(data.prompt);
     await send({ type: 'cue_user', data });
     return true;
   };
   const closeSession = async (data: { endReason?: string }): Promise<boolean> => {
     if (sessionClosed || userCued) return false;
     sessionClosed = true;
+    terminal = 'close_session';
     endReason = data.endReason;
     return true;
   };
 
-  const streamFn = (opts.streamFnFactory ?? createCallLlmStreamFn)({
+  let directorError: unknown;
+  let childProviderError: unknown;
+  const factory = opts.streamFnFactory ?? createCallLlmStreamFn;
+  const streamFn = factory({
     languageModel: opts.languageModel,
     maxOutputTokens: opts.maxOutputTokens,
     thinkingConfig: opts.thinkingConfig,
     source: 'pi-chat-director',
+    ...PI_PROMPT_CACHE_OPTIONS,
     includeUserImages: opts.childRuntimeMode === 'native' && opts.supportsToolImages === true,
     abortSignal: signal,
+    onError: (error) => {
+      directorError = providerActionRequired(error) ? error : undefined;
+    },
   });
   const compactionRuntime = createDirectorCompactionRuntime({
     streamFn,
@@ -157,8 +226,32 @@ export async function runPiDirectorLoop(opts: {
       languageModel: opts.languageModel,
       supportsToolImages: opts.supportsToolImages,
       whiteboardPreview: opts.whiteboardPreview,
-      streamFnFactory: opts.streamFnFactory,
+      onToolEvent: opts.onToolEvent,
+      onLifecycleEvent: opts.onLifecycleEvent,
+      createRunId: opts.createRunId,
+      streamFnFactory: (options, agent) =>
+        factory(
+          {
+            ...options,
+            ...PI_PROMPT_CACHE_OPTIONS,
+            onError: (error) => {
+              if (providerActionRequired(error)) childProviderError ??= error;
+            },
+          },
+          agent,
+        ),
+      maxAgentTurns,
+      maxActionsPerAgent,
+      getAgentTurnCount,
+      getStudentLastWord,
+      castingMode,
+      childTurnStub: opts.childTurnStub,
+      onAgentTurnMeta: (meta) => {
+        pendingTurnMeta = meta;
+      },
       onAgentDone: (summary, outcome) => {
+        childTurnMetas.push(pendingTurnMeta);
+        pendingTurnMeta = undefined;
         if (outcome?.completed !== false) totalAgents += 1;
         if (summary.contentPreview || summary.actionCount > 0) agentHadContent = true;
         if (isTeachingAgent(summary.agentId) && (outcome?.failed || !hasSubstance(summary))) {
@@ -184,6 +277,7 @@ export async function runPiDirectorLoop(opts: {
       childRuntimeMode: opts.childRuntimeMode ?? 'legacy',
       enableNativeChildSpotlight: opts.enableNativeChildSpotlight === true,
       nativeWebSearchConfig: opts.nativeWebSearchConfig,
+      nativeWebFetch: opts.nativeWebFetch,
       nativeWhiteboardService: opts.nativeWhiteboardService,
       nativeWhiteboardStageId: opts.nativeWhiteboardStageId,
       nativeWhiteboardLearnerKey: opts.nativeWhiteboardLearnerKey,
@@ -211,17 +305,23 @@ export async function runPiDirectorLoop(opts: {
       },
       elementReferenceEvidence,
     }),
-    buildCloseSessionTool({
-      closeSession,
-      canCloseSession: hasVisibleAgentTurn,
-      isUserCued: () => userCued,
-    }),
+    ...(opts.body.config.asideToLecture
+      ? []
+      : [
+          buildCloseSessionTool({
+            closeSession,
+            canCloseSession: hasVisibleAgentTurn,
+            isUserCued: () => userCued,
+          }),
+        ]),
     buildCueUserTool({
       cueUser,
       getLastAgentId: () => piAgentResponses.at(-1)?.agentId,
       // After a failed or empty teaching call the Director may hand the turn
       // back instead of re-calling an agent only to satisfy this check.
-      canCueUser: () => hasTeachingSubstantiveTurn() || teachingAgentFailedOrEmpty,
+      canCueUser: () =>
+        (opts.body.config.asideToLecture ? hasVisibleAgentTurn() : hasTeachingSubstantiveTurn()) ||
+        teachingAgentFailedOrEmpty,
       cueUserSkipReason: 'no_substantive_teaching_turn',
       isSessionClosed: () => sessionClosed,
     }),
@@ -229,11 +329,25 @@ export async function runPiDirectorLoop(opts: {
 
   const director = buildAgent({
     streamFn,
+    toolObserver:
+      opts.onToolEvent || opts.onLifecycleEvent
+        ? {
+            identity: { actor: 'director' },
+            runId: opts.createRunId?.(),
+            createRunId: opts.createRunId,
+            onEvent: opts.onToolEvent,
+            onLifecycleEvent: opts.onLifecycleEvent,
+          }
+        : undefined,
     systemPrompt: buildDirectorPrompt(
       opts.body,
       opts.agentConfigs,
       opts.childRuntimeMode === 'native',
       Boolean(opts.nativeWhiteboardService),
+      opts.childRuntimeMode === 'native' && opts.nativeWebFetch
+        ? { searchConfigured: Boolean(opts.nativeWebSearchConfig) }
+        : undefined,
+      { maxAgentTurns, castingMode },
     ),
     tools,
     allowedToolNames: new Set(tools.map((tool) => tool.name)),
@@ -251,9 +365,9 @@ export async function runPiDirectorLoop(opts: {
             ],
             compaction: compactionRuntime,
           })
-        : compactionRuntime.transformContext,
+        : (messages, signal) => compactionRuntime.transformContext(messages, signal),
     convertToLlm,
-    afterToolCall: (context) => {
+    afterToolCall: async (context) => {
       directorToolCalls += 1;
       const evidenceStatus =
         context.toolCall.name === 'read_scene'
@@ -267,13 +381,50 @@ export async function runPiDirectorLoop(opts: {
         .slice(0, 800);
       directorToolTrace.push({
         sequence: directorToolCalls,
+        toolCallId: context.toolCall.id,
         toolName: context.toolCall.name,
         args: context.args,
         isError,
         resultPreview,
         details: context.result.details,
       });
-      const terminate = sessionClosed || userCued;
+      const details = context.result.details as { skipped?: boolean; reason?: string } | undefined;
+      if (
+        ((context.toolCall.name === 'cue_user' &&
+          details?.reason === 'no_substantive_teaching_turn') ||
+          (context.toolCall.name === 'close_session' &&
+            details?.reason === 'no_visible_agent_turn')) &&
+        details.skipped === true
+      ) {
+        rejectedTerminalCalls =
+          lastRejectionAgentTurns === piAgentResponses.length ? rejectedTerminalCalls + 1 : 1;
+        lastRejectionAgentTurns = piAgentResponses.length;
+        if (rejectedTerminalCalls >= 3) rejectionLimitReached = true;
+      }
+      // Count completed attempts, including successful delegations. A successful
+      // child must not allow a Director to repeat the same request indefinitely.
+      // call_agent already refuses later calls in this batch after cue_user.
+      if (
+        ((opts.childRuntimeMode === 'native' &&
+          piAgentResponses.length >= nativeDelegationBudget) ||
+          piAgentResponses.length > maxAgentTurns ||
+          (piAgentResponses.length === maxAgentTurns &&
+            (castingMode === 'legacy' || !getStudentLastWord())) ||
+          (details?.skipped &&
+            ['consecutive_empty_turns', 'agent_attempt_cap', 'agent_turn_limit'].includes(
+              details.reason ?? '',
+            ))) &&
+        !sessionClosed &&
+        !userCued &&
+        childProviderError === undefined
+      ) {
+        endReason = 'delegation_limit';
+        await cueUser({ fromAgentId: piAgentResponses.at(-1)?.agentId });
+      }
+      // Pi terminates only when every result in the batch requests it. Keep the
+      // flag set for later tools/batches once repeated rejection exhausts recovery.
+      const terminate =
+        sessionClosed || userCued || childProviderError !== undefined || rejectionLimitReached;
       if (!terminate && !evidenceError) return undefined;
       return {
         ...(terminate ? { terminate: true } : {}),
@@ -295,12 +446,33 @@ export async function runPiDirectorLoop(opts: {
 
     // Pi settles provider failures in state rather than rejecting prompt(). Let
     // the route log and stream the actual reason instead of emitting a normal done.
-    if (director.state.errorMessage) throw new Error(director.state.errorMessage);
+    if (director.state.errorMessage) throw directorError ?? new Error(director.state.errorMessage);
+    if (childProviderError !== undefined) throw childProviderError;
 
     if (!sessionClosed && !userCued && hasAgentContent()) {
       await cueUser({ fromAgentId: piAgentResponses.at(-1)?.agentId });
+      terminal = 'fallback_cue';
     }
 
+    const lastStudent = getStudentLastWord();
+    log.info(
+      'pi.casting',
+      buildCastingLog({
+        castingMode,
+        body: opts.body,
+        agents: opts.agentConfigs,
+        turns: piAgentResponses.map((summary, index) => ({ summary, meta: childTurnMetas[index] })),
+        terminal,
+        cuePrompt,
+        endReason,
+        studentLastWordNudged: false,
+        ...(lastStudent
+          ? { studentLastWordAgentId: lastStudent.agentId, studentLastWordEnd: terminal }
+          : {}),
+        toolTrace: directorToolTrace,
+        directorUsage: sumAssistantUsage(director.state.messages),
+      }),
+    );
     await send({
       type: 'done',
       data: {

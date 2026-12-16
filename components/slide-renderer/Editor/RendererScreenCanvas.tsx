@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useMobileLayout } from '@/lib/adaptive/adaptive-provider';
 import { useAnimate } from 'motion/react';
 import { SlideCanvas, SlideRendererProvider, type SlideEffects } from '@openmaic/renderer';
 import type { PPTImageElement, PPTVideoElement } from '@openmaic/dsl';
@@ -18,7 +19,7 @@ import { SCREEN_ELEMENT_ID_PREFIX } from '../element-dom';
 
 const log = createLogger('RendererScreenCanvas');
 
-function PlaybackVideoContent({
+export function PlaybackVideoContent({
   element,
   media,
   sceneId,
@@ -303,7 +304,9 @@ export function RendererScreenCanvas() {
   const slide = useSceneSelector<SlideContent, SlideContent['canvas']>((content) => content.canvas);
   const resolved = useResolvedSlideMedia(slide);
 
-  const canvasPercentage = useCanvasStore.use.canvasPercentage();
+  const storedCanvasPercentage = useCanvasStore.use.canvasPercentage();
+  const mobile = useMobileLayout();
+  const canvasPercentage = mobile ? 100 : storedCanvasPercentage;
   const setCanvasScale = useCanvasStore.use.setCanvasScale();
 
   const highlightedElementIds = useCanvasStore.use.highlightedElementIds();

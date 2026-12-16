@@ -55,6 +55,8 @@ export function GeneralSettings() {
   const { t } = useI18n();
   const autoConfirm = useSettingsStore((s) => s.autoConfirmRecommendedAnswer);
   const setAutoConfirm = useSettingsStore((s) => s.setAutoConfirmRecommendedAnswer);
+  const assistantAnswers = useSettingsStore((s) => s.assistantAnswersDuringLecture);
+  const setAssistantAnswers = useSettingsStore((s) => s.setAssistantAnswersDuringLecture);
 
   // Clear cache state
   const [showClearDialog, setShowClearDialog] = useState(false);
@@ -122,6 +124,23 @@ export function GeneralSettings() {
           data-testid="settings-auto-confirm"
           checked={autoConfirm}
           onCheckedChange={setAutoConfirm}
+        />
+      </div>
+
+      <div className="flex items-center justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <Label htmlFor="settings-assistant-answers" className="text-sm font-medium">
+            {t('settings.assistantAnswersDuringLecture')}
+          </Label>
+          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+            {t('settings.assistantAnswersDuringLectureDesc')}
+          </p>
+        </div>
+        <Switch
+          id="settings-assistant-answers"
+          data-testid="settings-assistant-answers-during-lecture"
+          checked={assistantAnswers}
+          onCheckedChange={setAssistantAnswers}
         />
       </div>
 

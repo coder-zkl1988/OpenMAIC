@@ -5,6 +5,7 @@
  * own values (`providers`, `image`, ...) so an opener can go straight to one.
  */
 export type SettingsSection =
+  | 'account'
   | 'sandbox'
   | 'general'
   | 'token-plan'
@@ -19,3 +20,6 @@ export type SettingsSection =
   | 'skills'
   | 'course-models'
   | 'model-services';
+
+/** The settings sections where users manage their model providers. */
+export type ProviderSettingsSection = 'model-services' | 'token-plan';

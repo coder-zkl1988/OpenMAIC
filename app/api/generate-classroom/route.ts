@@ -6,8 +6,11 @@
  *     job; 400 for a body it cannot generate from, or when a model the run
  *     needs (outline, actions, content for some scene type) is not
  *     configured or cannot be built; 429 `ACTIVE_RUN_LIMIT` when the owner
- *     already has the configured number of runs in progress; a host's
- *     `authorizeStart` hook may refuse it last, with its own status and code.
+ *     already has the configured number of runs in progress; with billing
+ *     enabled (`OPENMAIC_BILLING_CREDITS_PER_RUN`), 402
+ *     `INSUFFICIENT_CREDITS` or 403 `BILLING_ACCOUNT_REQUIRED` when the
+ *     run's fixed credits cannot be reserved; a host's `authorizeStart` hook
+ *     may refuse it last, with its own status and code.
  */
 import { type NextRequest } from 'next/server';
 import { apiSuccess } from '@/lib/server/api-response';

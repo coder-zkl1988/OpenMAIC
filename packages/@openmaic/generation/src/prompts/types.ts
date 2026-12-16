@@ -24,6 +24,7 @@ export type SnippetId =
   | 'interactive-math'
   | 'interactive-observation'
   | 'interactive-display-state'
+  | 'interactive-viewport'
   | 'json-output-rules'
   | 'image-instructions'
   | 'video-instructions'
@@ -31,6 +32,7 @@ export type SnippetId =
   | 'slide-image-instructions'
   | 'slide-generated-image-instructions'
   | 'slide-video-instructions'
+  | 'slide-whiteboard-actions'
   | 'speech-tts-readability';
 
 /** Loaded prompt template. */

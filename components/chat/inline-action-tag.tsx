@@ -3,6 +3,8 @@
 import { cn } from '@/lib/utils';
 import {
   Flashlight,
+  Search,
+  Globe,
   MousePointer2,
   Type,
   Shapes,
@@ -23,10 +25,14 @@ import {
   FileCode,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { InlineActionIcon } from './inline-action-icon';
+import { useI18n } from '@/lib/hooks/use-i18n';
+import { getActionDisplayName } from '@/lib/chat/action-translations';
 
 interface InlineActionTagProps {
   actionName: string;
   state: string;
+  count?: number;
 }
 
 // ── Style tokens ──────────────────────────────────────────────
@@ -50,11 +56,27 @@ interface ActionCfg {
   label: string;
   Icon: LucideIcon;
   style: string;
+  iconOnly?: boolean;
   /** Whiteboard family — gets the pen-line accent indicator */
   wb?: boolean;
 }
 
 const ACTION_CONFIG: Record<string, ActionCfg> = {
+  web_search: {
+    label: 'Searched the web',
+    Icon: Search,
+    style:
+      'bg-cyan-50 dark:bg-cyan-500/15 border-cyan-300/40 dark:border-cyan-500/30 text-cyan-700 dark:text-cyan-300',
+    iconOnly: true,
+  },
+  fetch_url: {
+    label: 'Read a web page',
+    Icon: Globe,
+    style:
+      'bg-teal-50 dark:bg-teal-500/15 border-teal-300/40 dark:border-teal-500/30 text-teal-700 dark:text-teal-300',
+    iconOnly: true,
+  },
+
   // Slide effects
   spotlight: { label: 'Spotlight', Icon: Flashlight, style: SPOTLIGHT_STYLE },
   laser: { label: 'Laser', Icon: MousePointer2, style: LASER_STYLE },
@@ -80,15 +102,55 @@ const ACTION_CONFIG: Record<string, ActionCfg> = {
   discussion: { label: 'Discuss', Icon: MessageSquare, style: DISCUSS_STYLE },
 };
 
+export function isWhiteboardAction(actionName: string): boolean {
+  return ACTION_CONFIG[actionName]?.wb === true || actionName.startsWith('wb_');
+}
+
+const WHITEBOARD_LIFECYCLE = new Set(['wb_open', 'wb_close']);
+
+export interface WhiteboardStep {
+  readonly actionName: string;
+  readonly state: string;
+}
+
+export interface WhiteboardChip {
+  readonly actionName: string;
+  readonly count: number;
+  readonly running: boolean;
+}
+
+function isRunningState(state: string): boolean {
+  return state === 'running' || state === 'input-available';
+}
+
+/** Collapse repeated whiteboard operations into one readable message chip. */
+export function groupWhiteboardSteps(steps: readonly WhiteboardStep[]): WhiteboardChip[] {
+  const hasDrawing = steps.some((step) => !WHITEBOARD_LIFECYCLE.has(step.actionName));
+  const grouped = new Map<string, { count: number; running: boolean }>();
+  for (const step of steps) {
+    if (hasDrawing && WHITEBOARD_LIFECYCLE.has(step.actionName)) continue;
+    const current = grouped.get(step.actionName) ?? { count: 0, running: false };
+    current.count += 1;
+    current.running ||= isRunningState(step.state);
+    grouped.set(step.actionName, current);
+  }
+  return [...grouped].map(([actionName, value]) => ({ actionName, ...value }));
+}
+
 // ── Component ─────────────────────────────────────────────────
 
-export function InlineActionTag({ actionName, state }: InlineActionTagProps) {
+export function InlineActionTag({ actionName, state, count = 1 }: InlineActionTagProps) {
+  const { t } = useI18n();
   const config = ACTION_CONFIG[actionName];
+  const translatedLabel = getActionDisplayName(t, actionName);
+  const label = translatedLabel === actionName ? config?.label || actionName : translatedLabel;
+  if (config?.iconOnly) {
+    return <InlineActionIcon icon={config.Icon} style={config.style} title={label} />;
+  }
   const Icon = config?.Icon || Zap;
-  const label = config?.label || actionName;
   const style = config?.style || DEFAULT_STYLE;
   const isWb = config?.wb ?? false;
-  const isRunning = state === 'running' || state === 'input-available';
+  const isRunning = isRunningState(state);
 
   return (
     <span
@@ -122,6 +184,9 @@ export function InlineActionTag({ actionName, state }: InlineActionTagProps) {
       )}
 
       <span className="ml-0.5">{label}</span>
+      {isWhiteboardAction(actionName) && count > 1 && (
+        <span className="ml-0.5 tabular-nums">×{count}</span>
+      )}
     </span>
   );
 }

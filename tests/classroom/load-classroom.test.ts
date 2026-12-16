@@ -108,8 +108,8 @@ function makeDeps(overrides: Partial<Parameters<typeof runClassroomLoad>[0]> = {
     agentMode: 'auto' as const,
     selectedAgentIds: [] as string[],
     agentSelectionIsUserSet: false,
-    presetAgentChoice: [] as string[],
-    setPresetAgentChoice: vi.fn(),
+    parkedPresetAgentIds: [] as string[],
+    setParkedPresetAgentIds: vi.fn(),
     setAgentMode: vi.fn(),
     setSelectedAgentIds: vi.fn(),
     setAgentSelectionIsUserSet: vi.fn(),
@@ -917,12 +917,12 @@ describe("runClassroomLoad with the course's own roster", () => {
       agentMode: string;
       selectedAgentIds: string[];
       agentSelectionIsUserSet: boolean;
-      presetAgentChoice: string[];
+      parkedPresetAgentIds: string[];
     };
     state.agentMode = selection.mode;
     state.selectedAgentIds = selection.ids;
     state.agentSelectionIsUserSet = selection.userSet;
-    state.presetAgentChoice = selection.kept ?? [];
+    state.parkedPresetAgentIds = selection.kept ?? [];
     settings.setAgentMode.mockImplementation((mode: string) => (state.agentMode = mode));
     settings.setSelectedAgentIds.mockImplementation(
       (ids: string[]) => (state.selectedAgentIds = ids),
@@ -930,8 +930,8 @@ describe("runClassroomLoad with the course's own roster", () => {
     settings.setAgentSelectionIsUserSet.mockImplementation(
       (value: boolean) => (state.agentSelectionIsUserSet = value),
     );
-    settings.setPresetAgentChoice.mockImplementation(
-      (ids: string[]) => (state.presetAgentChoice = ids),
+    settings.setParkedPresetAgentIds.mockImplementation(
+      (ids: string[]) => (state.parkedPresetAgentIds = ids),
     );
     setStage(stage);
     return { deps, state, applied, setStage };
@@ -950,7 +950,7 @@ describe("runClassroomLoad with the course's own roster", () => {
       agentMode: 'auto',
       selectedAgentIds: ['gen-teacher', 'gen-student'],
       agentSelectionIsUserSet: false,
-      presetAgentChoice: ['default-1'],
+      parkedPresetAgentIds: ['default-1'],
     });
   });
 
@@ -991,7 +991,7 @@ describe("runClassroomLoad with the course's own roster", () => {
       agentMode: 'preset',
       selectedAgentIds: ['default-1'],
       agentSelectionIsUserSet: true,
-      presetAgentChoice: [],
+      parkedPresetAgentIds: [],
     });
   });
 
@@ -1008,7 +1008,7 @@ describe("runClassroomLoad with the course's own roster", () => {
       agentMode: 'preset',
       selectedAgentIds: ['default-1'],
       agentSelectionIsUserSet: true,
-      presetAgentChoice: [],
+      parkedPresetAgentIds: [],
     });
   });
 });

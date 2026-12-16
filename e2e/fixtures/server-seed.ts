@@ -34,6 +34,9 @@ export async function seedServerDocument(page: Page, document: SeedDocument): Pr
   const path = `/api/persistence/documents/${encodeURIComponent(document.stage.id)}`;
   const response = await page.request.put(path, {
     data: { dslVersion: DSL_VERSION, ...document },
+    // Playwright's API request is cross-context by design: it sends no Fetch
+    // metadata, so mark the JSON write as this origin's.
+    headers: { 'sec-fetch-site': 'same-origin' },
   });
   if (response.status() !== 204) {
     throw new Error(

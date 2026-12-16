@@ -12,6 +12,11 @@ import { Type, type Static } from 'typebox';
 import type { LanguageModel } from 'ai';
 import { nanoid } from 'nanoid';
 import { buildAgent } from '@/lib/agent/runtime/build-agent';
+import {
+  getAgentToolAttemptKey,
+  type AgentLifecycleObserver,
+  type ToolEventObserver,
+} from '@/lib/agent/runtime/tool-observer';
 import { runNativeChild } from '@/lib/agent/runtime/run-native-child';
 import { AgentToolTimeoutError } from '@/lib/agent/runtime/tool-timeout';
 import { createCallLlmStreamFn } from '@/lib/agent/runtime/stream-fn';
@@ -28,6 +33,16 @@ import type { ThinkingConfig } from '@/lib/types/provider';
 import type { ChildRuntimeMode } from '../child-runtime';
 import type { DirectorSceneEvidenceMetadata } from './read-scene';
 import { buildNativeWebSearchTool, type NativeWebSearchConfig } from './web-search';
+import type { ClassroomFetchUrlOptions } from '@/lib/server/agent-runtime/fetch-url';
+import {
+  CAST_REASONS,
+  isCastReason,
+  type CastReason,
+  type PiCastingMode,
+  type PiChildTurnStub,
+} from '@/lib/types/chat';
+import { sumAssistantUsage, type ChildTurnMeta, type ChildTurnUsage } from '../casting-log';
+import { isAsideToLecture } from '../config';
 import type { ParsedAction, StatelessChatRequest } from '@/lib/types/chat';
 import {
   buildChildPrompt,
@@ -47,18 +62,39 @@ import {
 } from './classroom-actions';
 import { buildNativeSpotlightTool } from './native-spotlight';
 import { buildNativeWhiteboardTools } from './native-whiteboard';
+import { createNativeWhiteboardObservation } from '../whiteboard-observation';
 import { legacyShapeCompatibilityError } from '@/lib/whiteboard/legacy-shape';
 import type { WhiteboardRuntimeService } from '@/lib/whiteboard/runtime/store';
 import type { ElementReferenceEvidence } from '../element-reference';
 
-const CallAgentParams = Type.Object({
-  agentId: Type.String({
-    description: 'ID of the classroom agent that should speak next.',
-  }),
-  instruction: Type.String({
-    description: 'Specific instruction and context for the selected agent response.',
-  }),
-});
+function buildCallAgentParams(instructionDescription: string) {
+  return Type.Object({
+    agentId: Type.String({
+      description: 'ID of the classroom agent that should speak next.',
+    }),
+    instruction: Type.String({ description: instructionDescription }),
+    // A plain string, so an unknown value never fails the call; it is normalized below
+    castReason: Type.Optional(
+      Type.String({
+        description: `Optional: why this person speaks now, one of: ${CAST_REASONS.join(', ')}. Recorded for analysis only; the agent never sees it.`,
+      }),
+    ),
+  });
+}
+
+const CallAgentParams = buildCallAgentParams(
+  'The situation and your intent for this turn, in a sentence or two (e.g. "小思 is still unsure about phase; she can voice that confusion"). Do not write their lines or pick their words, and never hand a student a term or fact the lesson has not taught yet: what they say, and how, comes from their own persona and level.',
+);
+/** castingMode 'legacy': the pre-persona wording (castReason is kept for the A/B comparison) */
+const LegacyCallAgentParams = buildCallAgentParams(
+  'Specific instruction and context for the selected agent response.',
+);
+
+/** A valid castReason, or undefined (an unknown or missing value is ignored) */
+export function normalizeCastReason(value: unknown): CastReason | undefined {
+  const normalized = typeof value === 'string' ? value.trim().toLowerCase() : value;
+  return isCastReason(normalized) ? normalized : undefined;
+}
 
 type CallAgentParams = Static<typeof CallAgentParams>;
 
@@ -564,6 +600,9 @@ export function buildCallAgentTool(opts: {
   languageModel: LanguageModel;
   supportsToolImages?: boolean;
   whiteboardPreview?: WhiteboardPreview;
+  onToolEvent?: ToolEventObserver;
+  onLifecycleEvent?: AgentLifecycleObserver;
+  createRunId?: () => string;
   streamFnFactory?: PiStreamFnFactory;
   onAgentDone: (summary: AgentTurnSummary, outcome?: AgentTurnOutcome) => void;
   onActionDone: (record?: WhiteboardActionRecord) => void;
@@ -572,10 +611,15 @@ export function buildCallAgentTool(opts: {
   abortSignal: AbortSignal;
   getAgentResponses: () => AgentTurnSummary[];
   getWhiteboardLedger: () => WhiteboardActionRecord[];
+  maxAgentTurns?: number;
+  getAgentTurnCount?: () => number;
+  maxActionsPerAgent?: number;
   enableWhiteboardTools: boolean;
   childRuntimeMode?: ChildRuntimeMode;
   enableNativeChildSpotlight?: boolean;
   nativeWebSearchConfig?: NativeWebSearchConfig;
+  /** Reader and workspace resolved for this request's Native Children. */
+  nativeWebFetch?: ClassroomFetchUrlOptions;
   nativeWhiteboardService?: WhiteboardRuntimeService;
   nativeWhiteboardStageId?: string;
   nativeWhiteboardLearnerKey?: string;
@@ -583,6 +627,10 @@ export function buildCallAgentTool(opts: {
   requestStartCurrentScene?: RequestStartCurrentScene;
   isUserCued?: () => boolean;
   isSessionClosed?: () => boolean;
+  castingMode?: PiCastingMode;
+  childTurnStub?: PiChildTurnStub;
+  onAgentTurnMeta?: (meta: ChildTurnMeta) => void;
+  getStudentLastWord?: () => { agentId: string; agentName: string } | undefined;
   takeSceneEvidence?: () => RuntimeEvidenceAttachment<DirectorSceneEvidenceMetadata[]> | undefined;
   // `metadata` is absent when only area state travels, so no element identity and
   // no Spotlight authorization can be derived from it.
@@ -591,6 +639,17 @@ export function buildCallAgentTool(opts: {
     metadata?: Readonly<ElementReferenceEvidence>;
   }>;
 }): AgentTool<typeof CallAgentParams> & { awaitAbortCleanup: true } {
+  const legacy = opts.castingMode === 'legacy';
+  const maxAgentTurns = opts.maxAgentTurns ?? Number.POSITIVE_INFINITY;
+  const maxAgentAttempts = Number.isFinite(maxAgentTurns)
+    ? Math.max(maxAgentTurns * 3, maxAgentTurns + 3)
+    : Number.POSITIVE_INFINITY;
+  const maxActionsPerAgent = opts.maxActionsPerAgent ?? Number.POSITIVE_INFINITY;
+  const getAgentTurnCount = opts.getAgentTurnCount ?? (() => 0);
+  const MAX_CONSECUTIVE_EMPTY_TURNS = 2;
+  let consecutiveEmptyTurns = 0;
+  let totalAgentAttempts = 0;
+  const heard = new Set<string>();
   let whiteboardState: PiWhiteboardRuntimeState | undefined;
   const getLegacyWhiteboardState = () => {
     whiteboardState ??= createPiWhiteboardRuntimeState(opts.body);
@@ -599,12 +658,27 @@ export function buildCallAgentTool(opts: {
   return {
     name: 'call_agent',
     label: 'Call classroom agent',
-    description:
-      'Ask one classroom agent to produce the next in-class response. Use this before giving your final director decision.',
-    parameters: CallAgentParams,
+    description: legacy
+      ? `Ask one classroom agent to produce the next in-class response. Use this before giving your final director decision. Hard limit: at most ${maxAgentTurns} classroom agent turns in this server-side loop. Once the limit is reached, finish with cue_user or close_session.`
+      : `Ask one classroom agent to produce the next in-class response. Use this before giving your final director decision. Hard limit: at most ${maxAgentTurns} classroom agent turns in this server-side loop; when the limit is reached right after a student spoke, the teacher or teaching assistant may take one more turn to respond to that student. Once the limit is reached, finish with cue_user or close_session.`,
+    parameters: legacy ? LegacyCallAgentParams : CallAgentParams,
     executionMode: 'sequential',
     awaitAbortCleanup: true,
     execute: async (_toolCallId: string, params: CallAgentParams, signal?: AbortSignal) => {
+      const parentAttempt = getAgentToolAttemptKey();
+      if (totalAgentAttempts >= maxAgentAttempts) {
+        return {
+          content: [
+            {
+              type: 'text',
+              text: `Reached the hard call_agent attempt cap (${maxAgentAttempts}). Finish with cue_user or close_session.`,
+            },
+          ],
+          details: { skipped: true, reason: 'agent_attempt_cap', totalAgentAttempts },
+        };
+      }
+      totalAgentAttempts += 1;
+
       if (opts.isSessionClosed?.()) {
         return {
           content: [
@@ -648,9 +722,59 @@ export function buildCallAgentTool(opts: {
         };
       }
 
+      if (getAgentTurnCount() >= maxAgentTurns) {
+        const studentLastWord =
+          !legacy && getAgentTurnCount() === maxAgentTurns
+            ? opts.getStudentLastWord?.()
+            : undefined;
+        const isStaff = agent.role === 'teacher' || agent.role === 'assistant';
+        if (!studentLastWord || !isStaff) {
+          return {
+            content: [
+              {
+                type: 'text',
+                text: studentLastWord
+                  ? `Agent turn limit (${maxAgentTurns}) reached. The last line came from ${studentLastWord.agentName}, a student: only the teacher or teaching assistant may take one more turn to respond to it. Otherwise finish the director loop with cue_user or close_session.`
+                  : `Agent turn limit (${maxAgentTurns}) reached. Finish the director loop with cue_user or close_session.`,
+              },
+            ],
+            details: {
+              skipped: true,
+              reason: 'agent_turn_limit',
+              maxAgentTurns,
+              ...(studentLastWord ? { closingTurnOpenTo: ['teacher', 'assistant'] } : {}),
+            },
+          };
+        }
+      }
+
+      if (consecutiveEmptyTurns >= MAX_CONSECUTIVE_EMPTY_TURNS) {
+        return {
+          content: [
+            {
+              type: 'text',
+              text: `Classroom agents returned empty responses ${consecutiveEmptyTurns} times in a row. Stop calling agents and finish with cue_user or close_session.`,
+            },
+          ],
+          details: { skipped: true, reason: 'consecutive_empty_turns', consecutiveEmptyTurns },
+        };
+      }
+
       // read_scene evidence remains pending/take-once. Selected-element evidence is
       // immutable request context and is attached to every valid child delegation,
       // including retries and handoffs after an earlier child failure.
+      const castReason = normalizeCastReason(params.castReason);
+      const firstTurn = !heard.has(agent.id) && !isAsideToLecture(opts.body);
+      const addressed = firstTurn && opts.body.config.addressedAgentIds?.includes(agent.id);
+      const openingLine =
+        firstTurn &&
+        opts.body.config.sessionType === 'discussion' &&
+        opts.body.config.momentKind !== 'quiz-review' &&
+        opts.body.config.triggerAgentId === agent.id &&
+        !opts.body.messages.some((m) => m.role === 'assistant')
+          ? opts.body.config.discussionTopic?.trim()
+          : undefined;
+      heard.add(agent.id);
       const sceneEvidence = opts.takeSceneEvidence?.();
       const elementReferenceEvidence = opts.elementReferenceEvidence;
       const capturedScene = opts.requestStartCurrentScene;
@@ -712,8 +836,58 @@ export function buildCallAgentTool(opts: {
             agentName: agent.name,
             agentAvatar: agent.avatar,
             agentColor: agent.color,
+            ...(castReason ? { castReason } : {}),
           },
         });
+        const startedAt = Date.now();
+        const turnMeta = (visibleText: string, usage?: ChildTurnUsage): ChildTurnMeta => ({
+          role: agent.role,
+          ...(castReason ? { castReason } : {}),
+          chars: Array.from(visibleText).length,
+          durationMs: Date.now() - startedAt,
+          ...(usage ? { usage } : {}),
+        });
+
+        if (opts.childTurnStub) {
+          const stubText = await opts.childTurnStub({
+            agentId: agent.id,
+            agentName: agent.name,
+            role: agent.role,
+            instruction: params.instruction,
+            ...(castReason ? { castReason } : {}),
+            turnIndex: getAgentTurnCount(),
+            evidenceSceneIds: sceneEvidence?.metadata.map((metadata) => metadata.sceneId) ?? [],
+          });
+          childAbort.signal.throwIfAborted();
+          const finalText = sanitizeVisibleSpeech(stubText ?? '').trim();
+          if (finalText) {
+            await send({ type: 'text_delta', data: { content: finalText, messageId } });
+          }
+          consecutiveEmptyTurns = finalText ? 0 : consecutiveEmptyTurns + 1;
+          await send({ type: 'agent_end', data: { messageId, agentId: agent.id } });
+          opts.onAgentTurnMeta?.(turnMeta(finalText));
+          opts.onAgentDone({
+            agentId: agent.id,
+            agentName: agent.name,
+            contentPreview: finalText.slice(0, 300),
+            actionCount: 0,
+            whiteboardActions: [],
+            actionWarnings: [],
+          });
+          return {
+            content: [
+              { type: 'text', text: `${agent.name}: ${finalText || '(no visible response)'}` },
+            ],
+            details: {
+              agentId: agent.id,
+              agentName: agent.name,
+              text: finalText,
+              runtimeMode: 'stub',
+              ...(castReason ? { castReason } : {}),
+              ...(sceneEvidence ? { sceneEvidence: sceneEvidence.metadata } : {}),
+            },
+          };
+        }
 
         const childRuntimeMode = opts.childRuntimeMode ?? 'legacy';
         if (childRuntimeMode === 'native') {
@@ -723,6 +897,7 @@ export function buildCallAgentTool(opts: {
               !opts.agentConfigs.some((candidate) => candidate.role === 'teacher'));
           const classroomSkills = isExplainer ? await listClassroomSkills() : [];
           const activatedSkills: string[] = [];
+          const whiteboardObservation = createNativeWhiteboardObservation();
           const spotlightTargets = new Set(spotlightElementIds);
           const spotlightEnabled = Boolean(
             opts.enableNativeChildSpotlight &&
@@ -759,13 +934,49 @@ export function buildCallAgentTool(opts: {
                   learnerKey: opts.nativeWhiteboardLearnerKey,
                   requestStartManualVisibilityRevision:
                     opts.requestStartManualVisibilityRevision ?? 0,
+                  observation: whiteboardObservation,
                 })
               : []),
+          ];
+          const webTools: AgentTool[] = [
             buildNativeWebSearchTool({ config: opts.nativeWebSearchConfig }),
           ];
+          if (opts.nativeWebFetch) {
+            const { buildFetchUrlTool } = await import('@/lib/server/agent-runtime/fetch-url');
+            webTools.push(buildFetchUrlTool(opts.nativeWebFetch));
+          }
+          for (const tool of webTools) {
+            nativeTools.push({
+              ...tool,
+              async execute(actionId, params, signal, onUpdate) {
+                await send({
+                  type: 'action',
+                  data: {
+                    actionId,
+                    actionName: tool.name,
+                    params: {},
+                    agentId: agent.id,
+                    messageId,
+                  },
+                });
+                return tool.execute(actionId, params, signal, onUpdate);
+              },
+            });
+          }
           const availableToolNames = nativeTools.map((tool) => tool.name);
           const sanitizeNativeDelta = createVisibleSpeechDeltaSanitizer();
           const nativeResult = await runNativeChild({
+            toolObserver:
+              opts.onToolEvent || opts.onLifecycleEvent
+                ? {
+                    identity: { actor: 'child', agentId: agent.id, messageId },
+                    runId: opts.createRunId?.(),
+                    createRunId: opts.createRunId,
+                    parentAttempt,
+                    onEvent: opts.onToolEvent,
+                    onLifecycleEvent: opts.onLifecycleEvent,
+                  }
+                : undefined,
             streamFn: (opts.streamFnFactory ?? createCallLlmStreamFn)(
               {
                 languageModel: opts.languageModel,
@@ -788,21 +999,33 @@ export function buildCallAgentTool(opts: {
               ) +
               '\n' +
               availableSkillsPromptBlock(classroomSkills),
-            prompt: buildNativeChildTurnPrompt(params.instruction, agent.role, {
-              scene: sceneEvidence?.content,
-              element: elementReferenceEvidence?.content,
-              spotlightElementIds,
-            }),
+            prompt: buildNativeChildTurnPrompt(
+              params.instruction,
+              agent.role,
+              {
+                scene: sceneEvidence?.content,
+                element: elementReferenceEvidence?.content,
+                spotlightElementIds,
+              },
+              { openingLine, addressed },
+            ),
             tools: nativeTools,
             transformContext: availableToolNames.includes('wb_read')
               ? createChildTailStateTransform({
                   preview: opts.whiteboardPreview,
                   service: opts.nativeWhiteboardService,
                   stageId: opts.nativeWhiteboardStageId,
+                  agentId: agent.id,
+                  messageId,
+                  observation: whiteboardObservation,
                 })
               : undefined,
             allowedToolNames: new Set(availableToolNames),
-            history: toHistoryMessages(opts.body.messages),
+            history: toHistoryMessages(opts.body.messages, 12, {
+              viewerAgentId: agent.id,
+              agents: opts.agentConfigs,
+              learnerName: opts.body.userProfile?.nickname,
+            }),
             abortSignal: childAbort.signal,
             onVisibleTextDelta: async (delta) => {
               const visibleDelta = sanitizeNativeDelta(delta);
@@ -845,6 +1068,11 @@ export function buildCallAgentTool(opts: {
           });
           await send({ type: 'agent_end', data: { messageId, agentId: agent.id } });
           childAbort.signal.throwIfAborted();
+          consecutiveEmptyTurns =
+            nativeResult.status === 'completed' && (finalText || actionCount > 0)
+              ? 0
+              : consecutiveEmptyTurns + 1;
+          opts.onAgentTurnMeta?.(turnMeta(finalText));
           const nativeSummary = {
             agentId: agent.id,
             agentName: agent.name,
@@ -868,6 +1096,7 @@ export function buildCallAgentTool(opts: {
               agentName: agent.name,
               text: finalText,
               runtimeMode: childRuntimeMode,
+              ...(castReason ? { castReason } : {}),
               availableToolNames,
               nativeChildRun: nativeResult,
               availableSkills: classroomSkills.map((skill) => skill.name),
@@ -894,6 +1123,7 @@ export function buildCallAgentTool(opts: {
             if (record) whiteboardActions.push(record);
             opts.onActionDone(record);
           },
+          maxActionsPerAgent,
           enableWhiteboardTools: opts.enableWhiteboardTools,
           whiteboardState: getLegacyWhiteboardState(),
           ...(elementReferenceEvidence?.metadata?.kind === 'slide_element'
@@ -922,7 +1152,11 @@ export function buildCallAgentTool(opts: {
           ),
           tools: [],
           allowedToolNames: new Set(),
-          history: toHistoryMessages(opts.body.messages),
+          history: toHistoryMessages(opts.body.messages, 12, {
+            viewerAgentId: agent.id,
+            agents: opts.agentConfigs,
+            learnerName: opts.body.userProfile?.nickname,
+          }),
         });
 
         const abortChild = () => child.abort();
@@ -978,10 +1212,15 @@ export function buildCallAgentTool(opts: {
         try {
           childAbort.signal.throwIfAborted();
           await child.prompt(
-            buildChildTurnPrompt(params.instruction, agent.role, {
-              scene: sceneEvidence?.content,
-              element: elementReferenceEvidence?.content,
-            }),
+            buildChildTurnPrompt(
+              params.instruction,
+              agent.role,
+              {
+                scene: sceneEvidence?.content,
+                element: elementReferenceEvidence?.content,
+              },
+              { openingLine, addressed },
+            ),
           );
           await child.waitForIdle();
           childAbort.signal.throwIfAborted();
@@ -1053,6 +1292,9 @@ export function buildCallAgentTool(opts: {
           if (finalText && !emittedText) {
             await send({ type: 'text_delta', data: { content: finalText, messageId } });
           }
+          const hasVisibleText = finalText.length > 0;
+          consecutiveEmptyTurns = hasVisibleText || actionCount > 0 ? 0 : consecutiveEmptyTurns + 1;
+          opts.onAgentTurnMeta?.(turnMeta(finalText, sumAssistantUsage(child.state?.messages)));
           await finalizeLegacy(
             { completed: true, failed: childStatus !== 'completed' },
             finalText,
@@ -1071,6 +1313,12 @@ export function buildCallAgentTool(opts: {
           actionCount,
           status: childStatus,
           stopReason: stopReason === 'length' ? 'output_token_limit' : undefined,
+          rejectedDrawingActions: actionWarnings
+            .filter(
+              (warning) =>
+                warning.reason === 'invalid_params' && warning.actionName?.startsWith('wb_draw_'),
+            )
+            .map((warning) => warning.message),
         });
 
         return {
@@ -1085,6 +1333,7 @@ export function buildCallAgentTool(opts: {
             agentId: agent.id,
             agentName: agent.name,
             text: finalText,
+            ...(castReason ? { castReason } : {}),
             actionWarnings,
             ...(sceneEvidence ? { sceneEvidence: sceneEvidence.metadata } : {}),
             ...(elementReferenceEvidence?.metadata
