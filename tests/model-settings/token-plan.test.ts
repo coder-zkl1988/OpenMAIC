@@ -154,8 +154,51 @@ describe('token plan recommendation', () => {
         set: { llm: 'kimi-coding-plan:kimi-for-coding' },
       }),
     );
-    expect(recommendationIn(kimiFirst, 'minimax')).toHaveProperty('llm', 'minimax:MiniMax-M3');
+    expect(recommendationIn(kimiFirst, 'minimax')).toHaveProperty('llm', 'minimax:MiniMax-M4');
     expect(tokenPlanConflicts(kimiFirst, recommendationIn(kimiFirst, 'minimax'))).toHaveLength(1);
+  });
+
+  it('a higher-priority plan holds no capability its account turned out not to have', async () => {
+    const minimaxWithoutVideo = await applyModelSettingsChange(null, addPlan('minimax'), {
+      unsupportedCapabilities: ['video'],
+    });
+    const config = await applyModelSettingsChange(minimaxWithoutVideo, addPlan('volcengine-ark'));
+    const held = slotsHeldByHigherPlans(viewOf(config), 'volcengine-ark');
+    expect(held).not.toContain('video');
+    expect(held).toContain('image');
+    expect(recommendationIn(viewOf(config), 'volcengine-ark')).toHaveProperty('video');
+  });
+
+  it('a higher-priority plan holds a capability while any of its accounts has it', async () => {
+    // The deployment serves MiniMax on a full tier; the workspace's own MiniMax is a Go plan.
+    deployment({ providers: { operator: { preset: 'minimax', apiKey: 'sk-operator-full' } } });
+    const config = await applyModelSettingsChange(null, addPlan('minimax'), {
+      unsupportedCapabilities: ['video'],
+    });
+    const view = viewOf(await applyModelSettingsChange(config, addPlan('volcengine-ark')));
+    expect(view.providers.filter((provider) => provider.preset === 'minimax')).toHaveLength(2);
+    // Whichever comes first, video stays held by MiniMax.
+    expect(slotsHeldByHigherPlans(view, 'volcengine-ark')).toContain('video');
+    const reversed = { ...view, providers: [...view.providers].reverse() };
+    expect(slotsHeldByHigherPlans(reversed, 'volcengine-ark')).toContain('video');
+  });
+
+  it('a new key with a capability the old one lacked keeps the choice made for it', async () => {
+    // Connected on a tier without video, with video turned off.
+    let config = await applyModelSettingsChange(null, addPlan('minimax-intl'), {
+      unsupportedCapabilities: ['video'],
+    });
+    config = await applyModelSettingsChange(config, { kind: 'slots', set: { video: null } });
+    const view = viewOf(config);
+    const preset = view.presets.find((entry) => entry.id === 'minimax-intl')!;
+    // Nothing about video to ask: the plan does not offer it yet.
+    expect(connectConflicts(view, preset).map((conflict) => conflict.slot.slot)).not.toContain(
+      'video',
+    );
+    // The new key's tier includes video (the vendor reports nothing missing).
+    const server = serverApply(config);
+    await connectTokenPlan(server.apply, view, preset, 'sk-cp-plus-0002', 'overwrite');
+    expect(server.config()?.slots?.video).toBeNull();
   });
 
   it('a higher-priority plan without a usable key holds nothing', async () => {
@@ -669,5 +712,47 @@ describe('DeepSeek token plan', () => {
       document: 'deepseek-token-plan',
     });
     expect(slotsHeldByHigherPlans(view, 'kimi-coding-plan').size).toBe(0);
+  });
+});
+
+describe('Xiaomi MiMo token plan', () => {
+  it('lights chat, TTS and ASR with one key and leaves a personal Xiaomi provider untouched', async () => {
+    const initial = await configure(
+      { kind: 'provider', id: 'xiaomi', preset: 'xiaomi', apiKey: 'sk-personal-0001' },
+      { kind: 'slots', set: { llm: 'xiaomi:mimo-v2.6-flash', image: null, video: null } },
+    );
+    const view = viewOf(initial);
+    // A personal Xiaomi key is not the plan: the plan is not connected yet.
+    const preset = view.presets.find((entry) => entry.id === 'xiaomi-token-plan')!;
+    expect(view.providers.some((provider) => provider.preset === preset.id)).toBe(false);
+
+    const server = serverApply(initial);
+    const result = await connectTokenPlan(server.apply, view, preset, 'tp-plan-0001', 'overwrite');
+    expect(result).toMatchObject({ status: 'done', providerId: 'xiaomi-token-plan' });
+    expect(server.config()?.slots).toEqual({
+      llm: 'xiaomi-token-plan:mimo-v2.6-pro',
+      image: null,
+      video: null,
+      tts: 'xiaomi-token-plan:mimo-v2.5-tts',
+      asr: 'xiaomi-token-plan:mimo-v2.5-asr',
+    });
+    const { resolveSlot } = await import('@/lib/server/model-config/resolve-slot');
+    const layers = [{ source: 'workspace' as const, config: server.config()! }];
+    for (const [slot, registryId] of [
+      ['llm', 'xiaomi'],
+      ['tts', 'xiaomi-tts'],
+      ['asr', 'xiaomi-asr'],
+    ] as const) {
+      expect(resolveSlot(slot, layers), slot).toMatchObject({
+        status: 'assigned',
+        registryId,
+        apiKey: 'tp-plan-0001',
+        baseUrl: 'https://token-plan-cn.xiaomimimo.com/v1',
+      });
+    }
+
+    await server.apply({ kind: 'remove-provider', id: 'xiaomi-token-plan' });
+    expect(server.config()?.providers).toEqual(initial.providers);
+    expect(server.config()?.slots).toEqual({ image: null, video: null });
   });
 });
