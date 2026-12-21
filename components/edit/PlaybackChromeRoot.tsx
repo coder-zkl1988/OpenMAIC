@@ -681,6 +681,12 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     const openCourseEndRef = useRef<(() => Promise<void>) | null>(null);
     const beginWaitRef = useRef<((sceneId: string, byHand: boolean) => void) | null>(null);
     const stageRef = useRef<HTMLDivElement>(null);
+    const pauseEmbeddedMedia = useCallback(() => {
+      stageRef.current?.querySelectorAll('video').forEach((video) => {
+        if (!video.paused) video.pause();
+      });
+      pauseInteractiveMedia();
+    }, [pauseInteractiveMedia]);
     // Auto-play's scene advance, held while the student composes (typing no
     // longer pauses the lecture, so it can complete under an open input)
     const heldAutoAdvanceRef = useRef<{ engine: PlaybackEngine; advance: () => void } | null>(null);
@@ -1075,12 +1081,13 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
 
     /** Level-1 pause of the live answer: the text reveal and TTS freeze, SSE keeps buffering */
     const pauseLiveAnswer = useCallback(() => {
+      pauseEmbeddedMedia();
       const paused = chatAreaRef.current?.pauseActiveLiveBuffer();
       if (paused) {
         discussionTTS.pause();
         setIsDiscussionPaused(true);
       }
-    }, [discussionTTS]);
+    }, [discussionTTS, pauseEmbeddedMedia]);
 
     const resumeLiveAnswer = useCallback(() => {
       chatAreaRef.current?.resumeActiveLiveBuffer();
@@ -1320,13 +1327,15 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           // Ending the session aborts a delivered one the server has not
           // accepted yet: it stays unsent as well
           detachUnsentQuestionFromSend();
+          pauseEmbeddedMedia();
+          // Silence speech first: ending the session can wait on a whiteboard action.
+          discussionTTS.cleanup('session_end');
           await chatAreaRef.current?.endActiveSession();
           if (discussionAbortRef.current) {
             discussionAbortRef.current.abort();
             discussionAbortRef.current = null;
           }
           engineRef.current?.stop();
-          discussionTTS.cleanup('session_end');
           resetSceneState();
         },
         pauseForInteractiveMedia: () => {
@@ -1342,6 +1351,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
       [
         detachUnsentQuestionFromSend,
         discussionTTS,
+        pauseEmbeddedMedia,
         dropQueuedQuestion,
         resetSceneState,
         setElementPickActive,
@@ -1478,6 +1488,9 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
         // Bump epoch so any stale SSE callbacks from the previous scene are discarded
         sceneEpochRef.current++;
 
+        // Stop any in-flight discussion TTS audio on scene switch
+        discussionTTS.cleanup('scene_switch');
+
         // Wait for an in-flight presentation action before initializing the next
         // scene against shared whiteboard state.
         await chatAreaRef.current?.endActiveSession({ source: 'scene_switch' });
@@ -1488,9 +1501,6 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           discussionAbortRef.current.abort();
           discussionAbortRef.current = null;
         }
-
-        // Stop any in-flight discussion TTS audio on scene switch
-        discussionTTS.cleanup('scene_switch');
 
         const sessionResumeCursor =
           currentScene && typeof window !== 'undefined'
@@ -2221,6 +2231,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
       if (mode === 'playing' || mode === 'live') {
         saveSceneResumePosition(currentScene?.id, currentPlaybackActionIndexRef.current);
         engine.pause();
+        pauseEmbeddedMedia();
         // Pause lecture buffer so text stops immediately
         if (lectureSessionIdRef.current) {
           chatAreaRef.current?.pauseBuffer(lectureSessionIdRef.current);
@@ -2254,7 +2265,13 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           engine.continuePlayback();
         }
       }
-    }, [cancelMomentAdvance, playbackCompleted, currentScene, saveSceneResumePosition]);
+    }, [
+      cancelMomentAdvance,
+      playbackCompleted,
+      currentScene,
+      saveSceneResumePosition,
+      pauseEmbeddedMedia,
+    ]);
 
     // Volume, mute, speed, auto-play, the stop rule and the primary play action
     // (resume a pending topic, else pause/resume the live answer, else the lecture)
@@ -2296,6 +2313,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     const lastScene = scenes.at(-1);
 
     const openCourseEnd = useCallback(async () => {
+      pauseEmbeddedMedia();
       courseEndFiredRef.current = true;
       const token = ++courseEndTokenRef.current;
       const deck = useStageStore.getState().scenes;
@@ -2306,7 +2324,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
         ),
       );
       if (token === courseEndTokenRef.current) setCourseEnd(summary);
-    }, []);
+    }, [pauseEmbeddedMedia]);
     const closeCourseEnd = useCallback(() => {
       courseEndTokenRef.current += 1;
       setCourseEnd(null);
@@ -3067,7 +3085,10 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
       // While the lecture plays, the question raises a hand: the
       // teacher finishes the current line, then answers it.
       const raised = raiseHand(msg, elementReferenceSnapshot);
-      if (raised) return raised;
+      if (raised) {
+        if (raised === 'queued') discussionTTS.prime();
+        return raised;
+      }
       // Called while idle (raised before Play): the question takes the floor.
       // Paused or playing, handleUserInterrupt below ends the hand's turn.
       if (engineRef.current?.getHandState() === 'called' && engineMode === 'idle') {
@@ -3088,6 +3109,8 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
       // Flush any buffered / in-flight TTS audio from the previous
       // agent turn so it doesn't leak into the next round.
       discussionTTS.cleanup('new_message');
+      discussionTTS.prime();
+      pauseEmbeddedMedia();
       // Clear soft-paused state — user is continuing the topic
       if (isTopicPending) {
         setIsTopicPending(false);
@@ -3119,6 +3142,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
 
     /** Which input became active: text keeps the lecture going, voice pauses it. */
     const handleInputActivate = (kind: 'text' | 'voice') => {
+      if (kind === 'voice') pauseEmbeddedMedia();
       // The learner speaks up: a moment's countdown to the next page stops
       cancelMomentAdvance();
       // Level-1 pause: freeze buffer tick + TTS audio while SSE keeps buffering.
@@ -3433,6 +3457,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     return (
       <div
         ref={stageRef}
+        data-playback-stage
         className={cn(
           'flex-1 flex overflow-hidden bg-page',
           // Stacked: header, stage and control bar over the interaction section
@@ -4023,7 +4048,10 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
               canSendMessage={canSendReferencedMessage}
               onMessageSend={handleMessageSend}
               onInputActivate={handleInputActivate}
-              onUserInputActivity={handleContinueDiscussion}
+              onUserInputActivity={(kind) => {
+                if (kind === 'recording_start') discussionTTS.prime();
+                handleContinueDiscussion();
+              }}
               elementReferencePill={elementReferenceChip}
               onClearElementReference={() => setDraftElementReference(null)}
               queuedQuestion={queuedQuestion}

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ChatSession } from '@/lib/types/chat';
+import type { ChatSession, StatelessEvent } from '@/lib/types/chat';
 import {
   consumePiSessionBoundaryContext,
   consumePiWhiteboardEvent,
@@ -378,6 +378,67 @@ describe('lectureActionPersistParams', () => {
 });
 
 describe('runPiSingleRequest', () => {
+  it('waits for a drawing before presenting later narration', async () => {
+    let finishProjection!: () => void;
+    const projection = new Promise<void>((resolve) => {
+      finishProjection = resolve;
+    });
+    const events = [
+      { type: 'whiteboard', data: { kind: 'projection', stageId: 'stage-1', lastSeq: 0 } },
+      { type: 'text_delta', data: { content: 'The drawing shows the result.' } },
+      { type: 'done', data: {} },
+    ];
+    const onEvent = vi.fn((event: StatelessEvent) => {
+      if (event.type === 'whiteboard' && event.data.kind === 'projection') return projection;
+    });
+    const onIterationEnd = vi.fn(async () => null);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('')),
+      ),
+    );
+
+    const request = runPiSingleRequest(
+      'session-1',
+      {
+        messages: [],
+        storeState: {
+          stage: null,
+          scenes: [],
+          currentSceneId: null,
+          mode: 'autonomous',
+          whiteboardOpen: false,
+        },
+        config: { agentIds: ['teacher'] },
+      },
+      new AbortController(),
+      'qa',
+      () => ({ onEvent, onIterationEnd }),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      {},
+      (key) => key,
+    );
+    try {
+      await vi.waitFor(() =>
+        expect(onEvent.mock.calls.map(([event]) => event)).toEqual([events[0]]),
+      );
+      expect(onIterationEnd).not.toHaveBeenCalled();
+      finishProjection();
+      await request;
+      expect(onEvent.mock.calls.map(([event]) => event)).toEqual(events);
+      expect(onIterationEnd).toHaveBeenCalledOnce();
+    } finally {
+      finishProjection();
+      await request;
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each([
     [
       'Failed after 3 attempts. Last error: Our servers are currently overloaded. Please try again later.',
@@ -946,32 +1007,36 @@ describe('Pi Native whiteboard Browser events', () => {
     expect(useStageStore.getState().stage).toBe(stage);
   });
 
-  it('answers a current-Stage visibility query with the active Browser state', async () => {
-    useCanvasStore.setState({ whiteboardOpen: true });
-    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
-    vi.stubGlobal('fetch', fetchMock);
+  it('does not report opening an open board or closing a closed one as an action', () => {
+    const signal = new AbortController().signal;
+    const open = { kind: 'open', stageId: 'stage-1', manualVisibilityRevision: 2 } as const;
+    const close = { kind: 'close', stageId: 'stage-1', manualVisibilityRevision: 2 } as const;
+    expect(consumePiWhiteboardEvent(close, signal)).toBe(false);
+    expect(consumePiWhiteboardEvent(open, signal)).toBe(true);
+    expect(consumePiWhiteboardEvent(open, signal)).toBe(false);
+    expect(useCanvasStore.getState().whiteboardOpen).toBe(true);
+    expect(consumePiWhiteboardEvent(close, signal)).toBe(true);
+    expect(useCanvasStore.getState().whiteboardOpen).toBe(false);
+  });
 
-    const controller = new AbortController();
-    consumePiWhiteboardEvent(
-      {
-        kind: 'visibility_query',
-        queryId: 'query-1',
-        stageId: 'stage-1',
-      },
-      controller.signal,
+  it('waits for a committed projection, and ignores one for another Stage or after abort', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 404 })),
     );
-
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
-    expect(fetchMock).toHaveBeenCalledWith('/api/chat/pi/whiteboard-visibility', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        queryId: 'query-1',
-        stageId: 'stage-1',
-        visibility: 'open',
-      }),
-      signal: controller.signal,
-    });
+    const projection = { kind: 'projection', stageId: 'stage-1', lastSeq: 1 } as const;
+    await expect(consumePiWhiteboardEvent(projection, new AbortController().signal)).resolves.toBe(
+      false,
+    );
+    expect(
+      consumePiWhiteboardEvent(
+        { ...projection, stageId: 'another-stage' },
+        new AbortController().signal,
+      ),
+    ).toBe(false);
+    const aborted = new AbortController();
+    aborted.abort();
+    expect(consumePiWhiteboardEvent(projection, aborted.signal)).toBe(false);
   });
 });
 

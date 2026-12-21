@@ -25,6 +25,7 @@ import {
 import { isTTSProviderEnabled } from '@/lib/audio/provider-enablement';
 import {
   getDiscussionAudioElement,
+  primeDiscussionAudio,
   releaseDiscussionAudioLine,
 } from '@/lib/audio/discussion-audio';
 import { useAllVoiceProfiles } from '@/lib/audio/voxcpm-voices';
@@ -984,9 +985,16 @@ export function useDiscussionTTS({
     };
   }, []);
 
+  const prime = useCallback(() => {
+    if (enabled && !ttsMuted && ttsVolume > 0 && globalTtsProviderId !== 'browser-native-tts') {
+      primeDiscussionAudio();
+    }
+  }, [enabled, ttsMuted, ttsVolume, globalTtsProviderId]);
+
   return {
     announce,
     canVoice,
+    prime,
     handleSegmentSealed,
     cleanup,
     pause,

@@ -126,6 +126,8 @@ export class PlaybackEngine {
   // audio, browser TTS or the reading timer. The audio element outlives a
   // finished line, so hasActiveAudio() alone can't tell whose it is.
   private speechSource: 'audio' | 'tts' | 'timer' | null = null;
+  private pendingVideo: { generation: number; controller: AbortController } | null = null;
+  private videoRewound = false;
   private playbackGeneration: number = 0;
   // Keep the cursor on speech for progress/persistence; defer its cues until playback starts.
   private pendingNavigationSpeechIndex: number | null = null;
@@ -482,7 +484,10 @@ export class PlaybackEngine {
   /** playing → paused | live → paused (abort SSE, truncate, topic pending) */
   pause(): void {
     if (this.mode === 'playing') {
+      const waitingForVideo = this.pendingVideo?.generation === this.playbackGeneration;
+      if (waitingForVideo) this.actionIndex--;
       this.invalidatePlaybackGeneration();
+      this.videoRewound = waitingForVideo;
       // Cancel pending timers
       if (this.triggerDelayTimer) {
         clearTimeout(this.triggerDelayTimer);
@@ -533,24 +538,19 @@ export class PlaybackEngine {
     } else {
       // Resume lecture
       this.setMode('playing');
-      this.callbacks.beforeSpeech?.();
+      this.videoRewound = false;
       if (this.browserSpeech.isPaused()) {
+        this.callbacks.beforeSpeech?.();
         // Browser speech was paused by cancelling — speak the current sentence again
         this.browserSpeech.onEnded(this.speechEndHandler(this.playbackGeneration));
         this.browserSpeech.resume();
       } else if (this.speechSource !== 'timer' && this.audioPlayer.hasActiveAudio()) {
-        // Audio is paused — resume it; TTS onend will call processNext.
-        // (A reading-timer line keeps the previous line's ended element.)
-        const generation = this.playbackGeneration;
-        this.audioPlayer.onEnded(() => {
-          if (!this.isCurrentGeneration(generation)) return;
-          this.callbacks.onSpeechEnd?.();
-          if (this.mode === 'playing') {
-            this.processNext(generation);
-          }
-        });
+        this.callbacks.beforeSpeech?.();
+        // Audio is paused — resume it; TTS onend will call processNext
+        this.audioPlayer.onEnded(this.speechEndHandler(this.playbackGeneration));
         this.audioPlayer.resume();
       } else if (this.speechTimerRemaining > 0) {
+        this.callbacks.beforeSpeech?.();
         // Reading timer was paused — reschedule with remaining time
         const generation = this.playbackGeneration;
         this.speechTimerStart = Date.now();
@@ -571,6 +571,7 @@ export class PlaybackEngine {
   /** → idle */
   stop(): void {
     this.invalidatePlaybackGeneration();
+    if (useCanvasStore.getState().playingVideoElementId) useCanvasStore.getState().pauseVideo();
     this.pendingNavigationSpeechIndex = null;
     // Set mode BEFORE stopping audio to prevent spurious processNext from
     // synchronous onend callbacks (see handleUserInterrupt for details).
@@ -734,6 +735,7 @@ export class PlaybackEngine {
 
   /** The bookkeeping of an interrupt: save the lecture's position, then go live */
   private interruptToLive(): void {
+    const resumeIndex = this.videoRewound ? this.actionIndex : Math.max(0, this.actionIndex - 1);
     this.invalidatePlaybackGeneration();
     // A direct message supersedes a raised hand still waiting for its boundary
     this.queued = null;
@@ -753,7 +755,7 @@ export class PlaybackEngine {
           this.savedActionIndex = this.actionIndex;
           this.lectureCompletionPending = this.isExhausted();
         } else {
-          this.savedActionIndex = Math.max(0, this.actionIndex - 1);
+          this.savedActionIndex = resumeIndex;
           this.lectureCompletionPending = false;
         }
       }
@@ -807,6 +809,14 @@ export class PlaybackEngine {
 
   private invalidatePlaybackGeneration(): number {
     this.playbackGeneration += 1;
+    this.videoRewound = false;
+    if (this.pendingVideo) {
+      const { controller } = this.pendingVideo;
+      this.pendingVideo = null;
+      useCanvasStore.getState().pauseVideo();
+      // Cancel the action even if it is still waiting for media generation.
+      controller.abort();
+    }
     return this.playbackGeneration;
   }
 
@@ -1207,11 +1217,22 @@ export class PlaybackEngine {
         // narrator performs them (named by the whiteboard's drawing chip).
         // A rejected stored action must not strand playback before the next action.
         try {
-          await this.actionEngine.execute(action, {
-            agentId: this.callbacks.getLectureAgentId?.() ?? null,
-          });
+          const agentId = this.callbacks.getLectureAgentId?.() ?? null;
+          if (action.type === 'play_video') {
+            const controller = new AbortController();
+            this.pendingVideo = { generation, controller };
+            await this.actionEngine.execute(action, { agentId, signal: controller.signal });
+          } else {
+            await this.actionEngine.execute(action, { agentId });
+          }
         } catch (error) {
           log.error('Skipping failed playback action:', action.id, action.type, error);
+        } finally {
+          if (this.pendingVideo?.generation === generation) {
+            this.pendingVideo = null;
+            const canvas = useCanvasStore.getState();
+            if (canvas.playingVideoElementId) canvas.pauseVideo();
+          }
         }
         if (!this.isCurrentGeneration(generation)) return;
         if (this.mode === 'playing') {

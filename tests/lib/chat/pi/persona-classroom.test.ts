@@ -229,7 +229,7 @@ describe('Pi classroom roster and learner (I08)', () => {
 });
 
 describe('Pi length and help by persona and situation (I15)', () => {
-  it('gives each role a range instead of a hard cap', () => {
+  it('keeps role-specific ranges for Legacy and a spoken duration for the Native teacher', () => {
     const forTeacher = buildChildPrompt(makeBody(), teacher, [], []);
     expect(forTeacher).toContain('Usually about 70 Chinese characters');
     expect(forTeacher).toContain(
@@ -247,7 +247,8 @@ describe('Pi length and help by persona and situation (I15)', () => {
     expect(buildChildTurnPrompt('Go.', 'student')).toContain(
       '# Length\nKeep your visible speech to about 10-60 Chinese characters, as your persona would say it.',
     );
-    expect(buildNativeChildTurnPrompt('Go.', 'teacher')).toContain('up to about 150 only when');
+    expect(buildChildTurnPrompt('Go.', 'teacher')).toContain('up to about 150 only when');
+    expect(buildNativeChildTurnPrompt('Go.', 'teacher')).toContain('about 8 seconds spoken aloud');
     expect(buildChildTurnPrompt('Go.', 'assistant')).not.toContain('Hard response cap');
   });
 
